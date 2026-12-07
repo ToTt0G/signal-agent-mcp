@@ -230,4 +230,212 @@ describe("Admin UI, Health & QR Link Flow", () => {
 
     db.close();
   });
+
+  it("supports paginated Files Library queries, authenticated admin media previews, bulk delete, and chat attachment counts", async () => {
+    const db = new HubDatabase(":memory:", true);
+    const hub = createHubApp(makeConfig(), { db });
+
+    const loginRes = await hub.app.request("/admin/login", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ password: "admin-test-password" }).toString(),
+    });
+    expect(loginRes.status).toBe(302);
+    const sessionCookie = loginRes.headers.get("set-cookie")!.split(";")[0];
+
+    db.upsertChat({
+      id: "dm:+15551112222",
+      chat_type: "dm",
+      display_name: "Alex Ignored",
+      phone_number: "+15551112222",
+      policy: "ignored",
+    });
+    db.upsertChat({
+      id: "dm:+15553334444",
+      chat_type: "dm",
+      display_name: "Sam Allowed",
+      phone_number: "+15553334444",
+      policy: "draft_only",
+    });
+
+    const imgIgnored = hub.attachmentService.saveBuffer({
+      buffer: Buffer.from("fake-jpeg-bytes"),
+      filename: "ignored-photo.jpg",
+      contentType: "image/jpeg",
+      source: "signal_incoming",
+      chatId: "dm:+15551112222",
+      createdBy: "history-import",
+    });
+    const vidAllowed = hub.attachmentService.saveBuffer({
+      buffer: Buffer.from("fake-video-bytes-larger-payload"),
+      filename: "clip.mp4",
+      contentType: "video/mp4",
+      source: "signal_incoming",
+      chatId: "dm:+15553334444",
+      createdBy: "signal-ingestor",
+    });
+    const svgUpload = hub.attachmentService.saveBuffer({
+      buffer: Buffer.from("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"),
+      filename: "diagram.svg",
+      contentType: "image/svg+xml",
+      source: "admin_upload",
+      caption: "Architecture diagram",
+      createdBy: "admin-ui",
+    });
+    const htmlUpload = hub.attachmentService.saveBuffer({
+      buffer: Buffer.from("<html><script>alert(1)</script></html>"),
+      filename: "report.html",
+      contentType: "text/html",
+      source: "agent_upload",
+      createdBy: "agent",
+    });
+
+    // Attach htmlUpload to a pending draft to verify bulk-delete skips active draft attachments
+    db.createDraft({
+      chat_id: "dm:+15553334444",
+      body: "Here is the report",
+      attachments_json: JSON.stringify([htmlUpload.id]),
+      created_by: "agent",
+    });
+
+    // Public /files/:id MUST still block ignored chat attachments for MCP safety
+    const publicIgnored = await hub.app.request(
+      new URL(imgIgnored.downloadUrl).pathname + new URL(imgIgnored.downloadUrl).search
+    );
+    expect(publicIgnored.status).toBe(404);
+
+    // Unauthenticated admin file route MUST return 401
+    const unauthAdminFile = await hub.app.request(
+      `/admin/api/attachments/${imgIgnored.id}/file`
+    );
+    expect(unauthAdminFile.status).toBe(401);
+
+    // Authenticated admin file route serves ignored-chat JPEG inline
+    const adminIgnored = await hub.app.request(
+      `/admin/api/attachments/${imgIgnored.id}/file`,
+      { headers: { cookie: sessionCookie } }
+    );
+    expect(adminIgnored.status).toBe(200);
+    expect(adminIgnored.headers.get("content-type")).toBe("image/jpeg");
+    expect(adminIgnored.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(adminIgnored.headers.get("content-disposition")).toContain("inline");
+
+    // Forced download mode via ?download=1
+    const forcedDl = await hub.app.request(
+      `/admin/api/attachments/${imgIgnored.id}/file?download=1`,
+      { headers: { cookie: sessionCookie } }
+    );
+    expect(forcedDl.status).toBe(200);
+    expect(forcedDl.headers.get("content-disposition")).toContain("attachment");
+
+    // SVG and HTML MUST be forced as attachment (never inline on admin origin)
+    const adminSvg = await hub.app.request(
+      `/admin/api/attachments/${svgUpload.id}/file`,
+      { headers: { cookie: sessionCookie } }
+    );
+    expect(adminSvg.status).toBe(200);
+    expect(adminSvg.headers.get("content-disposition")).toContain("attachment");
+
+    const adminHtml = await hub.app.request(
+      `/admin/api/attachments/${htmlUpload.id}/file`,
+      { headers: { cookie: sessionCookie } }
+    );
+    expect(adminHtml.status).toBe(200);
+    expect(adminHtml.headers.get("content-disposition")).toContain("attachment");
+
+    // Pagination + facets + stats
+    const page1Res = await hub.app.request(
+      "/admin/api/attachments?limit=2&offset=0&include_meta=1&sort=name",
+      { headers: { cookie: sessionCookie } }
+    );
+    expect(page1Res.status).toBe(200);
+    const page1 = (await page1Res.json()) as {
+      attachments: Array<{ id: string; filename: string; adminFileUrl: string; chatDisplayName: string | null }>;
+      total: number;
+      hasMore: boolean;
+      nextOffset: number;
+      stats: {
+        allCount: number;
+        uploadedCount: number;
+        incomingCount: number;
+        imageCount: number;
+        videoCount: number;
+        documentCount: number;
+      };
+      chats: Array<{ chatId: string; displayName: string; count: number }>;
+    };
+    expect(page1.total).toBe(4);
+    expect(page1.attachments).toHaveLength(2);
+    expect(page1.hasMore).toBe(true);
+    expect(page1.nextOffset).toBe(2);
+    expect(page1.attachments[0].filename).toBe("clip.mp4");
+    expect(page1.attachments[0].chatDisplayName).toBe("Sam Allowed");
+    expect(page1.attachments[0].adminFileUrl).toBe(`/admin/api/attachments/${vidAllowed.id}/file`);
+    expect(page1.stats.allCount).toBe(4);
+    expect(page1.stats.uploadedCount).toBe(2);
+    expect(page1.stats.incomingCount).toBe(2);
+    expect(page1.stats.imageCount).toBe(2);
+    expect(page1.stats.videoCount).toBe(1);
+    expect(page1.stats.documentCount).toBe(1);
+    expect(page1.chats.find((c) => c.chatId === "dm:+15551112222")?.count).toBe(1);
+
+    // Filter by scope, kind, chat_id, query, sort=largest
+    const filteredRes = await hub.app.request(
+      `/admin/api/attachments?scope=uploaded&query=${encodeURIComponent("Architecture")}&include_meta=0`,
+      { headers: { cookie: sessionCookie } }
+    );
+    const filtered = (await filteredRes.json()) as {
+      attachments: Array<{ id: string }>;
+      total: number;
+      stats: unknown;
+    };
+    expect(filtered.total).toBe(1);
+    expect(filtered.attachments[0].id).toBe(svgUpload.id);
+    expect(filtered.stats).toBeNull();
+
+    const byChatRes = await hub.app.request(
+      `/admin/api/attachments?chat_id=${encodeURIComponent("dm:+15551112222")}&kind=image`,
+      { headers: { cookie: sessionCookie } }
+    );
+    const byChat = (await byChatRes.json()) as {
+      attachments: Array<{ id: string }>;
+      total: number;
+    };
+    expect(byChat.total).toBe(1);
+    expect(byChat.attachments[0].id).toBe(imgIgnored.id);
+
+    // Chat context includes attachmentCount
+    const chatCtxRes = await hub.app.request(
+      `/admin/api/chats/${encodeURIComponent("dm:+15551112222")}/context`,
+      { headers: { cookie: sessionCookie } }
+    );
+    expect(chatCtxRes.status).toBe(200);
+    const chatCtx = (await chatCtxRes.json()) as { attachmentCount: number };
+    expect(chatCtx.attachmentCount).toBe(1);
+
+    // Bulk delete removes non-draft files and skips active draft attachments
+    const bulkRes = await hub.app.request("/admin/api/attachments/bulk-delete", {
+      method: "POST",
+      headers: {
+        cookie: sessionCookie,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        ids: [imgIgnored.id, svgUpload.id, htmlUpload.id, "att_nonexistent"],
+      }),
+    });
+    expect(bulkRes.status).toBe(200);
+    const bulkJson = (await bulkRes.json()) as {
+      deletedIds: string[];
+      deletedCount: number;
+      skipped: Array<{ id: string; reason: string }>;
+    };
+    expect(bulkJson.deletedCount).toBe(2);
+    expect(bulkJson.deletedIds.sort()).toEqual([imgIgnored.id, svgUpload.id].sort());
+    expect(bulkJson.skipped.map((s) => s.id).sort()).toEqual(
+      ["att_nonexistent", htmlUpload.id].sort()
+    );
+
+    db.close();
+  });
 });

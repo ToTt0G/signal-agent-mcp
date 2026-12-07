@@ -47,7 +47,7 @@ import {
 
 const CURRENT_PROTOCOL_VERSION = "2026-07-28";
 const PROTOCOL_VERSION_META = "io.modelcontextprotocol/protocolVersion";
-const SERVER_INFO = { name: "signal-agent-hub", version: "1.0.0" };
+const SERVER_INFO = { name: "signal-agent-hub", version: "1.0.1" };
 const SERVER_INSTRUCTIONS = [
   "Signal Agent Hub connects you to Signal chats, contacts, message history, drafts, attachments, polls, scheduled messages, and trigger rules.",
   "Use signal_status to identify the configured Agent Approvals chat and chat_activity to prioritize unanswered messages. Use list_chats, get_chat_context, list_contacts, get_contact, or search_directory for context. Use set_context_note to save relevant aliases and preferences.",

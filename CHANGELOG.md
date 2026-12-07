@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.1
+
+- **Scalable Files Library & Staged Inbox Rail**: Reworked file management for libraries with hundreds or thousands of attachments. The Inbox Drafts sidebar now stays compact with up to 5 prioritized staged/recent uploads and a summary link into the full-canvas **Files** library, featuring server-side pagination, search (filename, caption, MIME type, ID, chat), source/type/chat/sort filters, month-grouped contact-sheet **Grid** and **List** views, multi-select **bulk delete**, and a one-click **Browse…** draft attachment workflow.
+- **File Preview Drawer & Authenticated Media Fix**: Added an inline File Preview Drawer (image, HTML5 video/audio, metadata, download, copy ID, delete, attach to draft, and per-chat file jumps). Added a session-authenticated `/admin/api/attachments/:id/file` route with a strict inline media allowlist and graceful icon/badge fallbacks so imported media from `ignored` chats and non-browser formats (`HEIC`, etc.) render reliably without relaxing public `/files/:id` policy isolation.
+- **Official MCP Registry OCI & OIDC Support**: Added `io.modelcontextprotocol.server.name` OCI image annotation, schema-compliant `server.json` (`2025-12-11`), and automated Sigstore-verified `mcp-publisher` (`github-oidc`) publishing on `v*` tags.
+
 ## v1.0.0
 
 Initial open-source release of Signal Agent Hub (`signal-agent-mcp`):

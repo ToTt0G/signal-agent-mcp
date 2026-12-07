@@ -1,4 +1,4 @@
-<!-- mcp-name: io.github.tott0g/signal-agent-mcp -->
+<!-- mcp-name: io.github.ToTt0G/signal-agent-mcp -->
 
 <div align="center">
 

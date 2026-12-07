@@ -74,6 +74,10 @@ export type AttachmentSource =
   | "agent_upload"
   | "admin_upload";
 
+export type AttachmentScope = "all" | "uploaded" | "incoming";
+export type AttachmentKind = "all" | "image" | "video" | "audio" | "document";
+export type AttachmentSort = "newest" | "oldest" | "largest" | "name";
+
 export interface AttachmentRecord {
   id: string;
   source: AttachmentSource;
@@ -88,6 +92,27 @@ export interface AttachmentRecord {
   caption: string | null;
   created_by: string;
   created_at: string;
+}
+
+export type AttachmentListRow = AttachmentRecord & {
+  chat_display_name: string | null;
+};
+
+export interface AttachmentStats {
+  allCount: number;
+  allBytes: number;
+  uploadedCount: number;
+  incomingCount: number;
+  imageCount: number;
+  videoCount: number;
+  audioCount: number;
+  documentCount: number;
+}
+
+export interface AttachmentChatFacet {
+  chatId: string;
+  displayName: string;
+  count: number;
 }
 
 export interface DraftRecord {
@@ -1964,6 +1989,170 @@ export class HubDatabase {
     return this.db
       .prepare(`SELECT * FROM attachments ${where} ORDER BY created_at DESC LIMIT ?`)
       .all(...params) as unknown as AttachmentRecord[];
+  }
+
+  /**
+   * Paginated, filterable attachment query with optional library-wide facets.
+   */
+  queryAttachments(options?: {
+    query?: string;
+    scope?: AttachmentScope;
+    source?: AttachmentSource;
+    kind?: AttachmentKind;
+    chat_id?: string;
+    sort?: AttachmentSort;
+    limit?: number;
+    offset?: number;
+    includeMeta?: boolean;
+  }): {
+    items: AttachmentListRow[];
+    total: number;
+    totalBytes: number;
+    hasMore: boolean;
+    nextOffset: number;
+    stats?: AttachmentStats;
+    chats?: AttachmentChatFacet[];
+  } {
+    const clauses: string[] = [];
+    const params: (string | number)[] = [];
+
+    if (options?.scope === "uploaded") {
+      clauses.push("a.source IN ('admin_upload', 'approvals_upload', 'agent_upload')");
+    } else if (options?.scope === "incoming") {
+      clauses.push("a.source = 'signal_incoming'");
+    }
+
+    if (options?.source) {
+      clauses.push("a.source = ?");
+      params.push(options.source);
+    }
+
+    if (options?.chat_id) {
+      clauses.push("a.chat_id = ?");
+      params.push(options.chat_id);
+    }
+
+    if (options?.kind === "image") {
+      clauses.push("LOWER(a.content_type) LIKE 'image/%'");
+    } else if (options?.kind === "video") {
+      clauses.push("LOWER(a.content_type) LIKE 'video/%'");
+    } else if (options?.kind === "audio") {
+      clauses.push("LOWER(a.content_type) LIKE 'audio/%'");
+    } else if (options?.kind === "document") {
+      clauses.push(
+        "(LOWER(a.content_type) NOT LIKE 'image/%' AND LOWER(a.content_type) NOT LIKE 'video/%' AND LOWER(a.content_type) NOT LIKE 'audio/%')"
+      );
+    }
+
+    const trimmedQuery = options?.query?.trim();
+    if (trimmedQuery) {
+      const escaped = trimmedQuery.toLowerCase().replace(/[\\%_]/g, "\\$&");
+      const q = `%${escaped}%`;
+      clauses.push(
+        "(LOWER(a.filename) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(a.caption, '')) LIKE ? ESCAPE '\\' OR LOWER(a.content_type) LIKE ? ESCAPE '\\' OR LOWER(a.id) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(c.display_name, '')) LIKE ? ESCAPE '\\')"
+      );
+      params.push(q, q, q, q, q);
+    }
+
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
+    const orderBy =
+      options?.sort === "oldest"
+        ? "a.created_at ASC, a.rowid ASC"
+        : options?.sort === "largest"
+          ? "a.size_bytes DESC, a.created_at DESC, a.rowid DESC"
+          : options?.sort === "name"
+            ? "LOWER(a.filename) ASC, a.created_at DESC, a.rowid DESC"
+            : "a.created_at DESC, a.rowid DESC";
+
+    const rawLimit = Number.isFinite(options?.limit) ? Math.trunc(options!.limit!) : 48;
+    const limit = Math.min(Math.max(rawLimit, 1), 200);
+    const rawOffset = Number.isFinite(options?.offset) ? Math.trunc(options!.offset!) : 0;
+    const offset = Math.max(rawOffset, 0);
+
+    const countRow = this.db
+      .prepare(
+        `SELECT COUNT(*) AS cnt, COALESCE(SUM(a.size_bytes), 0) AS bytes
+         FROM attachments a
+         LEFT JOIN chats c ON c.id = a.chat_id
+         ${where}`
+      )
+      .get(...params) as { cnt: number; bytes: number };
+    const total = Number(countRow.cnt ?? 0);
+    const totalBytes = Number(countRow.bytes ?? 0);
+
+    const items = this.db
+      .prepare(
+        `SELECT a.*, COALESCE(c.display_name, a.chat_id) AS chat_display_name
+         FROM attachments a
+         LEFT JOIN chats c ON c.id = a.chat_id
+         ${where}
+         ORDER BY ${orderBy}
+         LIMIT ? OFFSET ?`
+      )
+      .all(...params, limit, offset) as unknown as AttachmentListRow[];
+
+    const nextOffset = offset + items.length;
+    const hasMore = nextOffset < total;
+
+    if (options?.includeMeta === false) {
+      return { items, total, totalBytes, hasMore, nextOffset };
+    }
+
+    const statsRow = this.db
+      .prepare(
+        `SELECT
+          COUNT(*) AS allCount,
+          COALESCE(SUM(size_bytes), 0) AS allBytes,
+          COALESCE(SUM(CASE WHEN source IN ('admin_upload', 'approvals_upload', 'agent_upload') THEN 1 ELSE 0 END), 0) AS uploadedCount,
+          COALESCE(SUM(CASE WHEN source = 'signal_incoming' THEN 1 ELSE 0 END), 0) AS incomingCount,
+          COALESCE(SUM(CASE WHEN LOWER(content_type) LIKE 'image/%' THEN 1 ELSE 0 END), 0) AS imageCount,
+          COALESCE(SUM(CASE WHEN LOWER(content_type) LIKE 'video/%' THEN 1 ELSE 0 END), 0) AS videoCount,
+          COALESCE(SUM(CASE WHEN LOWER(content_type) LIKE 'audio/%' THEN 1 ELSE 0 END), 0) AS audioCount,
+          COALESCE(SUM(CASE WHEN LOWER(content_type) NOT LIKE 'image/%' AND LOWER(content_type) NOT LIKE 'video/%' AND LOWER(content_type) NOT LIKE 'audio/%' THEN 1 ELSE 0 END), 0) AS documentCount
+         FROM attachments`
+      )
+      .get() as Record<string, number>;
+
+    const stats: AttachmentStats = {
+      allCount: Number(statsRow.allCount ?? 0),
+      allBytes: Number(statsRow.allBytes ?? 0),
+      uploadedCount: Number(statsRow.uploadedCount ?? 0),
+      incomingCount: Number(statsRow.incomingCount ?? 0),
+      imageCount: Number(statsRow.imageCount ?? 0),
+      videoCount: Number(statsRow.videoCount ?? 0),
+      audioCount: Number(statsRow.audioCount ?? 0),
+      documentCount: Number(statsRow.documentCount ?? 0),
+    };
+
+    const chats = (
+      this.db
+        .prepare(
+          `SELECT
+            a.chat_id AS chatId,
+            COALESCE(c.display_name, a.chat_id) AS displayName,
+            COUNT(*) AS count
+           FROM attachments a
+           LEFT JOIN chats c ON c.id = a.chat_id
+           WHERE a.chat_id IS NOT NULL
+           GROUP BY a.chat_id
+           ORDER BY count DESC, LOWER(COALESCE(c.display_name, a.chat_id)) ASC
+           LIMIT 100`
+        )
+        .all() as Array<{ chatId: string; displayName: string; count: number }>
+    ).map((row) => ({
+      chatId: row.chatId,
+      displayName: row.displayName,
+      count: Number(row.count ?? 0),
+    }));
+
+    return { items, total, totalBytes, hasMore, nextOffset, stats, chats };
+  }
+
+  countAttachmentsByChat(chatId: string): number {
+    const row = this.db
+      .prepare("SELECT COUNT(*) AS cnt FROM attachments WHERE chat_id = ?")
+      .get(chatId) as { cnt: number };
+    return Number(row.cnt ?? 0);
   }
 
   isAttachmentInActiveDraft(id: string): boolean {

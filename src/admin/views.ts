@@ -285,24 +285,80 @@ export function renderAdminDashboard(publicUrl: string): string {
               <button type="button" class="btn btn-icon" data-action="refresh-inbox" aria-label="Refresh" title="Refresh">${ICONS.refresh}</button>
             </div>
           </header>
-          <div class="inbox">
-            <div>
-              <div id="pending-drafts" class="drafts"><div class="skel tall"></div></div>
-              <details class="fold">
-                <summary>${ICONS.chevron}<span id="history-drafts-summary">History</span></summary>
-                <div class="fold-body" id="history-drafts-wrap"></div>
-              </details>
-            </div>
-            <aside class="side" aria-labelledby="t-files">
-              <h2 class="section-h" id="t-files">Files <span class="muted" data-role="files-meta"></span></h2>
-              <div class="drop" id="att-dropzone">
-                <div class="drop-ico">${ICONS.upload}</div>
-                <p class="drop-title">Drop files or <button type="button" data-action="choose-file">browse</button></p>
-                <input type="text" id="att-caption" class="field" placeholder="Caption (optional)" aria-label="Caption for uploads" />
-                <input type="file" id="att-file" multiple hidden />
+          <div class="inbox-tabs">
+            <div class="seg" role="group" aria-label="Inbox sections">${segButtons(
+              "data-inbox-tab",
+              [["drafts", "Drafts"], ["files", "Files"]],
+              true
+            )}</div>
+          </div>
+          <div data-inbox-panel="drafts">
+            <div class="inbox">
+              <div>
+                <div id="pending-drafts" class="drafts"><div class="skel tall"></div></div>
+                <details class="fold">
+                  <summary>${ICONS.chevron}<span id="history-drafts-summary">History</span></summary>
+                  <div class="fold-body" id="history-drafts-wrap"></div>
+                </details>
               </div>
-              <div id="attachments-list" class="files"></div>
-            </aside>
+              <aside class="side" aria-labelledby="t-files">
+                <h2 class="section-h" id="t-files">Staged files <span class="muted" data-role="files-meta"></span></h2>
+                <div class="drop" id="att-dropzone">
+                  <div class="drop-ico">${ICONS.upload}</div>
+                  <p class="drop-title">Drop files or <button type="button" data-action="choose-file">browse</button></p>
+                  <input type="text" id="att-caption" class="field" placeholder="Caption (optional)" aria-label="Caption for uploads" />
+                  <input type="file" id="att-file" multiple hidden />
+                </div>
+                <div id="attachments-list" class="files"></div>
+                <div id="files-rail-foot" class="files-rail-foot" hidden></div>
+              </aside>
+            </div>
+          </div>
+          <div id="inbox-panel-files" data-inbox-panel="files" hidden>
+            <div id="files-attach-banner" class="files-attach-banner" hidden></div>
+            <div class="files-head">
+              <div class="files-summary" data-role="files-summary"></div>
+              <div class="files-head-actions">
+                <button type="button" class="btn btn-sm" id="files-select-btn" data-action="toggle-files-select" aria-pressed="false">Select</button>
+                <button type="button" class="btn btn-primary btn-sm" data-action="choose-file">${ICONS.upload}Upload</button>
+              </div>
+            </div>
+            <div class="toolbar files-toolbar">
+              ${searchBox("files-search", "Search files", "Search filename, caption, chat, ID")}
+              <div class="seg" role="group" aria-label="File source">${segButtons(
+                "data-files-scope",
+                [["all", "All"], ["uploaded", "Uploaded"], ["incoming", "Chat media"]],
+                true
+              )}</div>
+            </div>
+            <div class="files-controls">
+              <div class="files-selects">
+                <select id="files-kind" class="field" aria-label="Filter by file type">
+                  <option value="all">All types</option>
+                  <option value="image">Photos</option>
+                  <option value="video">Videos</option>
+                  <option value="audio">Audio</option>
+                  <option value="document">Documents</option>
+                </select>
+                <select id="files-chat" class="field" aria-label="Filter by chat">
+                  <option value="">All chats</option>
+                </select>
+                <select id="files-sort" class="field" aria-label="Sort files">
+                  <option value="newest">Newest</option>
+                  <option value="oldest">Oldest</option>
+                  <option value="largest">Largest</option>
+                  <option value="name">Name</option>
+                </select>
+              </div>
+              <div class="seg files-view-toggle" role="group" aria-label="Layout">
+                <button type="button" class="seg-btn active" aria-pressed="true" data-files-view="grid" aria-label="Grid view" title="Grid view">${ICONS.grid}</button>
+                <button type="button" class="seg-btn" aria-pressed="false" data-files-view="list" aria-label="List view" title="List view">${ICONS.list}</button>
+              </div>
+            </div>
+            <div id="files-active-filters" class="files-active-filters" hidden></div>
+            <div id="files-browser" class="files-browser"></div>
+            <div id="files-more" class="files-more" hidden></div>
+            <div id="files-bulk-bar" class="bulk-bar" role="region" aria-label="Selected files" hidden></div>
           </div>
         </section>
 

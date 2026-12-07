@@ -25,4 +25,13 @@ export const ICONS = {
   phone: svg(16, `<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>`, 2),
   alert: svg(18, `<circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5M12 16h.01"/>`, 2),
   check: svg(20, `<path d="M20 6 9 17l-5-5"/>`, 2.2),
+  grid: svg(16, `<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>`),
+  list: svg(16, `<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>`, 2),
+  image: svg(20, `<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>`),
+  video: svg(20, `<rect x="2" y="5" width="14" height="14" rx="2.5"/><path d="m22 7-6 4 6 4z"/>`),
+  audio: svg(20, `<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>`),
+  file: svg(20, `<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>`),
+  download: svg(16, `<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>`, 2),
+  trash: svg(16, `<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/>`),
+  copy: svg(15, `<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>`),
 };

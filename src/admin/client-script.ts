@@ -75,8 +75,15 @@ function updateStarPrompt(s) {
 
 const AVATAR_COLORS = ['#2C61CF', '#12795A', '#6D46BF', '#A35B06', '#136993', '#9E258E'];
 
+let savedFilesView = 'grid';
+try {
+  const v = localStorage.getItem('sah_files_view');
+  if (v === 'grid' || v === 'list') savedFilesView = v;
+} catch {}
+
 const state = {
   tab: 'inbox',
+  inboxTab: 'drafts',
   userPickedTab: false,
   chatFilter: 'all',
   chatSearch: null,
@@ -98,6 +105,30 @@ const state = {
   contacts: [],
   drafts: [],
   attachments: [],
+  fileIndex: new Map(),
+  files: {
+    loaded: false,
+    loading: false,
+    loadingMore: false,
+    items: [],
+    total: 0,
+    totalBytes: 0,
+    hasMore: false,
+    nextOffset: 0,
+    query: '',
+    scope: 'all',
+    kind: 'all',
+    chatId: '',
+    sort: 'newest',
+    view: savedFilesView,
+    stats: null,
+    chats: [],
+    selectMode: false,
+    selected: new Set(),
+    attachTargetDraftId: null,
+    requestSeq: 0,
+    searchTimer: null,
+  },
   automation: { targets: [], rules: [], subscriptions: [], deliveries: [] },
   drawerStack: [],
   drawerRosterFilter: '',
@@ -175,8 +206,73 @@ function policyLabel(p) {
 }
 
 function formatSize(bytes) {
-  const kb = Math.max(1, Math.round((bytes || 0) / 1024));
+  const b = bytes || 0;
+  if (!b) return '0 KB';
+  const kb = Math.max(1, Math.round(b / 1024));
   return kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB';
+}
+
+function formatTotalSize(bytes) {
+  const b = bytes || 0;
+  if (!b) return '0 KB';
+  if (b < 1024 * 1024) return Math.max(1, Math.round(b / 1024)) + ' KB';
+  if (b < 1024 * 1024 * 1024) return (b / (1024 * 1024)).toFixed(1) + ' MB';
+  return (b / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+}
+
+const BROWSER_IMAGE_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+]);
+
+function mimeBase(ct) {
+  return String(ct || '').split(';')[0].trim().toLowerCase();
+}
+
+function isBrowserImage(ct) {
+  return BROWSER_IMAGE_MIMES.has(mimeBase(ct));
+}
+
+function fileUrl(a, download = false) {
+  const base = a.adminFileUrl || ('/admin/api/attachments/' + encodeURIComponent(a.id) + '/file');
+  return download ? (base + (base.includes('?') ? '&' : '?') + 'download=1') : base;
+}
+
+function fileExt(filename, contentType) {
+  const name = String(filename || '');
+  const dot = name.lastIndexOf('.');
+  if (dot > 0 && dot < name.length - 1) {
+    const ext = name.slice(dot + 1).replace(/[^a-z0-9]/gi, '').toUpperCase();
+    if (ext && ext.length <= 5) return ext;
+  }
+  const sub = mimeBase(contentType).split('/')[1] || '';
+  if (sub && sub !== 'octet-stream') return sub.replace(/[^a-z0-9]/gi, '').slice(0, 5).toUpperCase();
+  return 'FILE';
+}
+
+function fileKindIcon(contentType) {
+  const base = mimeBase(contentType);
+  if (base.startsWith('image/')) return ICONS.image;
+  if (base.startsWith('video/')) return ICONS.video;
+  if (base.startsWith('audio/')) return ICONS.audio;
+  return ICONS.file;
+}
+
+function fileSourceLabel(source) {
+  if (source === 'admin_upload') return 'Uploaded in Hub';
+  if (source === 'approvals_upload') return 'Approvals chat';
+  if (source === 'agent_upload') return 'Agent upload';
+  return 'Signal chat';
+}
+
+function cacheFiles(list) {
+  for (const item of list || []) {
+    if (item && item.id) state.fileIndex.set(item.id, item);
+  }
 }
 
 function formatDateShort(iso) {
@@ -300,10 +396,29 @@ async function loadStatus() {
 }
 
 async function loadAttachments() {
-  const data = await api('/admin/api/attachments');
-  state.attachments = data.attachments || [];
+  const data = await api('/admin/api/attachments?limit=20&offset=0&include_meta=1');
+  const allItems = data.attachments || [];
+  cacheFiles(allItems);
+  if (data.stats) {
+    state.files.stats = data.stats;
+    updateFileStatsBadges();
+  }
+  if (data.chats) {
+    state.files.chats = data.chats;
+    renderFilesChatOptions();
+  }
+  if (data.stats && data.stats.uploadedCount > 0 && data.stats.incomingCount > 0) {
+    const stagedData = await api('/admin/api/attachments?scope=uploaded&limit=20&offset=0&include_meta=0');
+    state.attachments = stagedData.attachments || [];
+    cacheFiles(state.attachments);
+  } else {
+    state.attachments = allItems;
+  }
   renderAttachments();
   if (state.drafts.length) renderDrafts();
+  if (state.files.loaded) {
+    await loadFilesPage(true);
+  }
 }
 
 async function loadDrafts() {
@@ -347,6 +462,76 @@ function updateInboxCount(count) {
     badge.textContent = count || '';
     badge.classList.toggle('show', count > 0);
   });
+  updateFileStatsBadges();
+}
+
+function updateFileStatsBadges() {
+  const pendingCount = state.drafts.filter((d) => d.status === 'pending' || d.status === 'failed').length;
+  const stats = state.files.stats;
+  const totalFiles = stats ? stats.allCount : state.attachments.length;
+  updateCounts('data-inbox-tab', {
+    drafts: pendingCount,
+    files: totalFiles,
+  });
+  if (stats) {
+    updateCounts('data-files-scope', {
+      all: stats.allCount,
+      uploaded: stats.uploadedCount,
+      incoming: stats.incomingCount,
+    });
+  }
+}
+
+function setInboxTab(tab, focusSearch = false, skipFetch = false) {
+  state.inboxTab = tab;
+  markSelection('[data-inbox-tab]', document.querySelector('[data-inbox-tab="' + tab + '"]'));
+  document.querySelectorAll('[data-inbox-panel]').forEach((panel) => {
+    panel.hidden = panel.dataset.inboxPanel !== tab;
+  });
+  if (tab === 'files') {
+    if (!state.files.loaded && !skipFetch) loadFilesPage(true);
+    else renderFilesBrowser();
+    if (focusSearch) $('files-search')?.focus();
+  }
+}
+
+function openFilesLibrary(opts = {}) {
+  state.files.scope = opts.scope ?? 'all';
+  state.files.kind = opts.kind ?? 'all';
+  state.files.chatId = opts.chatId ?? '';
+  state.files.query = opts.query ?? '';
+  if (Object.hasOwn(opts, 'attachDraftId')) {
+    state.files.attachTargetDraftId = opts.attachDraftId || null;
+  }
+  syncFileFilterControls();
+  setTab('inbox', true);
+  setInboxTab('files', Boolean(opts.focusSearch), true);
+  return loadFilesPage(true);
+}
+
+function syncFileFilterControls() {
+  markSelection('[data-files-scope]', document.querySelector('[data-files-scope="' + state.files.scope + '"]'));
+  markSelection('[data-files-view]', document.querySelector('[data-files-view="' + state.files.view + '"]'));
+  if ($('files-search')) $('files-search').value = state.files.query;
+  if ($('files-kind')) $('files-kind').value = state.files.kind;
+  if ($('files-chat')) $('files-chat').value = state.files.chatId;
+  if ($('files-sort')) $('files-sort').value = state.files.sort;
+}
+
+function renderFilesChatOptions() {
+  const sel = $('files-chat');
+  if (!sel) return;
+  const prev = state.files.chatId;
+  const opts = ['<option value="">All chats</option>'];
+  for (const ch of state.files.chats || []) {
+    opts.push('<option value="' + esc(ch.chatId) + '">' + esc(ch.displayName) + ' (' + ch.count + ')</option>');
+  }
+  if (prev && !(state.files.chats || []).some((ch) => ch.chatId === prev)) {
+    const label = state.chats.find((c) => c.id === prev)?.display_name || prev;
+    opts.push('<option value="' + esc(prev) + '">' + esc(label) + '</option>');
+  }
+  sel.innerHTML = opts.join('');
+  sel.value = prev;
 }
 
 function renderDrafts() {
@@ -370,22 +555,31 @@ function renderDrafts() {
       const atts = Array.isArray(d.attachments) ? d.attachments : [];
       const attChips = atts.length
         ? '<div class="atts">' + atts.map((a) => {
-            const img = a.contentType?.startsWith('image/')
-              ? '<img src="' + esc(a.downloadUrl) + '" alt="" loading="lazy" />'
-              : '<span class="att-ico">' + ICONS.link + '</span>';
+            const srcUrl = fileUrl(a);
+            const img = isBrowserImage(a.contentType)
+              ? '<img src="' + esc(srcUrl) + '" alt="" loading="lazy" data-file-fallback="1" /><span class="thumb-fallback">' + fileKindIcon(a.contentType) + '</span>'
+              : '<span class="att-ico">' + fileKindIcon(a.contentType) + '</span>';
             return '<span class="att">' + img +
-              '<a href="' + esc(a.downloadUrl) + '" target="_blank" rel="noopener">' + esc(a.filename) + '</a>' +
+              '<a href="' + esc(srcUrl) + '" target="_blank" rel="noopener">' + esc(a.filename) + '</a>' +
               '<button type="button" class="btn btn-quiet btn-sm btn-icon" data-action="remove-draft-att" data-draft="' + esc(d.id) + '" data-att="' + esc(a.id) + '" aria-label="Remove ' + esc(a.filename) + '">' + ICONS.x + '</button>' +
             '</span>';
           }).join('') + '</div>'
         : '';
       const attachedIds = new Set(atts.map((a) => a.id));
-      const attOpts = state.attachments.filter((a) => !attachedIds.has(a.id))
-        .map((a) => '<option value="' + esc(a.id) + '">' + esc(a.filename) + '</option>')
+      const attOpts = state.attachments.filter((a) => !attachedIds.has(a.id)).slice(0, 20)
+        .map((a) => '<option value="' + esc(a.id) + '">' + esc(a.filename) + ' (' + esc(formatSize(a.sizeBytes)) + ')</option>')
         .join('');
-      const attachControl = attOpts
-        ? '<div class="draft-attach"><select class="field" aria-label="File to attach" id="draft-att-add-' + esc(d.id) + '"><option value="">Choose a file…</option>' + attOpts + '</select>' +
-          '<button type="button" class="btn btn-sm" data-action="add-draft-att" data-id="' + esc(d.id) + '">Attach</button></div>'
+      const hasAnyFiles = (state.files.stats?.allCount ?? state.attachments.length) > 0;
+      const attachControl = (attOpts || hasAnyFiles)
+        ? '<div class="draft-attach">' +
+            (attOpts
+              ? '<select class="field" aria-label="File to attach" id="draft-att-add-' + esc(d.id) + '"><option value="">Choose a file…</option>' + attOpts + '</select>' +
+                '<button type="button" class="btn btn-sm" data-action="add-draft-att" data-id="' + esc(d.id) + '">Attach</button>'
+              : '') +
+            (hasAnyFiles
+              ? '<button type="button" class="btn btn-quiet btn-sm" data-action="pick-draft-att" data-id="' + esc(d.id) + '">Browse…</button>'
+              : '') +
+          '</div>'
         : '';
 
       return '<article class="draft' + (isErr ? ' failed' : '') + '">' +
@@ -426,29 +620,331 @@ function renderDrafts() {
     : '<p class="hint">No past drafts.</p>';
 }
 
+function renderThumbHtml(a) {
+  const ico = fileKindIcon(a.contentType);
+  if (isBrowserImage(a.contentType)) {
+    return '<span class="thumb"><img src="' + esc(fileUrl(a)) + '" alt="" loading="lazy" data-file-fallback="1" /><span class="thumb-fallback">' + ico + '</span></span>';
+  }
+  return '<span class="thumb">' + ico + '</span>';
+}
+
 function renderAttachments() {
   const box = $('attachments-list');
-  setRoleText('files-meta', state.attachments.length || '');
-  if (!state.attachments.length) {
-    box.innerHTML = '<p class="hint">No files uploaded.</p>';
-    return;
+  const foot = $('files-rail-foot');
+  const stats = state.files.stats;
+  const totalCount = stats ? stats.allCount : state.attachments.length;
+  const totalBytes = stats ? stats.allBytes : state.attachments.reduce((sum, item) => sum + (item.sizeBytes || 0), 0);
+  setRoleText('files-meta', stats ? (stats.uploadedCount || '') : (state.attachments.length || ''));
+
+  const previewItems = state.attachments.slice(0, 5);
+  if (!previewItems.length) {
+    box.innerHTML = stats && stats.allCount > 0
+      ? '<p class="hint">No uploaded files staged. Imported chat media is in the library below.</p>'
+      : '<p class="hint">No files uploaded.</p>';
+  } else {
+    box.innerHTML = '<div class="list">' + previewItems.map((a) =>
+      '<div class="item file">' +
+        '<button type="button" class="item-main" data-action="open-drawer" data-type="file" data-id="' + esc(a.id) + '" aria-label="Preview ' + esc(a.filename) + '">' +
+          renderThumbHtml(a) +
+          '<div class="item-text">' +
+            '<div class="item-title"><span class="t" title="' + esc(a.filename) + '">' + esc(a.filename) + '</span></div>' +
+            '<p class="item-sub">' + esc(formatSize(a.sizeBytes)) + (a.caption ? ', ' + esc(a.caption) : (a.chatDisplayName ? ', ' + esc(a.chatDisplayName) : '')) + '</p>' +
+          '</div>' +
+        '</button>' +
+        '<div class="item-end">' +
+          '<button type="button" class="btn btn-quiet btn-sm" data-action="copy-text" data-val="' + esc(a.id) + '" aria-label="Copy ID for ' + esc(a.filename) + '">Copy ID</button>' +
+          '<button type="button" class="btn btn-quiet btn-danger btn-icon btn-sm" data-action="delete-att" data-id="' + esc(a.id) + '" aria-label="Delete ' + esc(a.filename) + '" title="Delete">' + ICONS.x + '</button>' +
+        '</div>' +
+      '</div>'
+    ).join('') + '</div>';
   }
-  box.innerHTML = '<div class="list">' + state.attachments.map((a) => {
-    const thumb = a.contentType?.startsWith('image/')
-      ? '<img src="' + esc(a.downloadUrl) + '" alt="" loading="lazy" />'
-      : ICONS.link;
-    return '<div class="item file">' +
-      '<a href="' + esc(a.downloadUrl) + '" target="_blank" rel="noopener" class="thumb" aria-label="Open or download ' + esc(a.filename) + '">' + thumb + '</a>' +
+
+  if (foot) {
+    if (totalCount > 0) {
+      foot.hidden = false;
+      foot.innerHTML = '<button type="button" class="btn files-rail-btn" data-action="open-files-library"><span>Browse all ' + totalCount + (totalCount === 1 ? ' file' : ' files') + '</span><span class="muted">' + esc(formatTotalSize(totalBytes)) + '</span></button>';
+    } else {
+      foot.hidden = true;
+      foot.innerHTML = '';
+    }
+  }
+}
+
+async function loadFilesPage(reset = true) {
+  const seq = ++state.files.requestSeq;
+  if (reset) {
+    state.files.loading = true;
+    state.files.loadingMore = false;
+    state.files.offset = 0;
+  } else {
+    if (state.files.loadingMore || !state.files.hasMore) return;
+    state.files.loadingMore = true;
+  }
+  renderFilesBrowser();
+
+  try {
+    const params = new URLSearchParams();
+    params.set('limit', '48');
+    params.set('offset', reset ? '0' : String(state.files.nextOffset));
+    params.set('include_meta', reset ? '1' : '0');
+    params.set('scope', state.files.scope);
+    params.set('kind', state.files.kind);
+    params.set('sort', state.files.sort);
+    if (state.files.chatId) params.set('chat_id', state.files.chatId);
+    if (state.files.query.trim()) params.set('query', state.files.query.trim());
+
+    const data = await api('/admin/api/attachments?' + params.toString());
+    if (seq !== state.files.requestSeq) return;
+
+    const incoming = data.attachments || [];
+    cacheFiles(incoming);
+    state.files.items = reset ? incoming : state.files.items.concat(incoming);
+    state.files.total = Number(data.total ?? state.files.items.length);
+    state.files.totalBytes = Number(data.totalBytes ?? 0);
+    state.files.hasMore = Boolean(data.hasMore);
+    state.files.nextOffset = Number(data.nextOffset ?? state.files.items.length);
+    state.files.loaded = true;
+    if (data.stats) {
+      state.files.stats = data.stats;
+      updateFileStatsBadges();
+    }
+    if (data.chats) {
+      state.files.chats = data.chats;
+      renderFilesChatOptions();
+    }
+    const validIds = new Set(state.files.items.map((x) => x.id));
+    for (const selId of Array.from(state.files.selected)) {
+      if (!validIds.has(selId)) state.files.selected.delete(selId);
+    }
+  } catch (err) {
+    if (seq !== state.files.requestSeq) return;
+    toast(err.message);
+  } finally {
+    if (seq === state.files.requestSeq) {
+      state.files.loading = false;
+      state.files.loadingMore = false;
+      renderFilesBrowser();
+    }
+  }
+}
+
+function scheduleFilesSearch() {
+  clearTimeout(state.files.searchTimer);
+  state.files.query = $('files-search')?.value || '';
+  state.files.searchTimer = setTimeout(() => {
+    loadFilesPage(true);
+  }, 220);
+}
+
+function hasActiveFileFilters() {
+  return Boolean(
+    state.files.query.trim() ||
+    state.files.scope !== 'all' ||
+    state.files.kind !== 'all' ||
+    state.files.chatId
+  );
+}
+
+function groupFilesByMonth(items) {
+  if (state.files.sort === 'largest' || state.files.sort === 'name') {
+    return [{ label: null, items }];
+  }
+  const groups = [];
+  const byKey = new Map();
+  for (const item of items) {
+    let key = 'Unknown';
+    let label = 'Other dates';
+    const d = item.createdAt ? new Date(item.createdAt) : null;
+    if (d && !isNaN(d.getTime())) {
+      key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      label = d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    }
+    let grp = byKey.get(key);
+    if (!grp) {
+      grp = { label, items: [], bytes: 0 };
+      byKey.set(key, grp);
+      groups.push(grp);
+    }
+    grp.items.push(item);
+    grp.bytes += item.sizeBytes || 0;
+  }
+  return groups;
+}
+
+function tileBadgeLabel(a) {
+  const base = mimeBase(a.contentType);
+  if (base === 'image/gif') return 'GIF';
+  if (base.startsWith('image/') && !isBrowserImage(base)) return fileExt(a.filename, a.contentType);
+  if (base.startsWith('video/')) return 'Video';
+  if (base.startsWith('audio/')) return 'Audio';
+  return '';
+}
+
+function renderFileTile(a) {
+  const sel = state.files.selected.has(a.id);
+  const badge = tileBadgeLabel(a);
+  const ext = fileExt(a.filename, a.contentType);
+  const ico = fileKindIcon(a.contentType);
+  const docCard = (extraClass) =>
+    '<div class="tile-doc' + (extraClass ? ' ' + extraClass : '') + '">' +
+      '<span class="tile-doc-ico">' + ico + '</span>' +
+      '<span class="tile-ext">' + esc(ext) + '</span>' +
+      '<span class="tile-doc-name" title="' + esc(a.filename) + '">' + esc(a.filename) + '</span>' +
+      '<span class="tile-doc-size">' + esc(formatSize(a.sizeBytes)) + '</span>' +
+    '</div>';
+  const mediaBody = isBrowserImage(a.contentType)
+    ? '<img src="' + esc(fileUrl(a)) + '" alt="' + esc(a.filename) + '" loading="lazy" data-file-fallback="1" />' +
+      docCard('tile-fallback') +
+      '<div class="tile-scrim">' +
+        '<div class="tile-scrim-name">' + esc(a.filename) + '</div>' +
+        '<div class="tile-scrim-meta">' + esc(formatSize(a.sizeBytes)) + (a.chatDisplayName ? ' - ' + esc(a.chatDisplayName) : '') + '</div>' +
+      '</div>'
+    : docCard('');
+  const actionLabel = state.files.attachTargetDraftId
+    ? ('Attach ' + a.filename + ' to draft')
+    : state.files.selectMode
+      ? ('Select ' + a.filename)
+      : ('Preview ' + a.filename);
+
+  return '<div class="file-tile' + (sel ? ' selected' : '') + '">' +
+    '<button type="button" class="file-check" data-action="toggle-file-sel" data-id="' + esc(a.id) + '" aria-pressed="' + sel + '" aria-label="Select ' + esc(a.filename) + '">' + (sel ? ICONS.check : '') + '</button>' +
+    (badge ? '<span class="file-badge">' + esc(badge) + '</span>' : '') +
+    '<button type="button" class="tile-open" data-action="file-click" data-id="' + esc(a.id) + '" aria-label="' + esc(actionLabel) + '">' + mediaBody + '</button>' +
+    '<button type="button" class="tile-copy" data-action="copy-text" data-val="' + esc(a.id) + '" aria-label="Copy ID for ' + esc(a.filename) + '" title="Copy ID">' + ICONS.copy + '</button>' +
+  '</div>';
+}
+
+function renderFileListRow(a) {
+  const sel = state.files.selected.has(a.id);
+  const subParts = [
+    formatSize(a.sizeBytes),
+    a.chatDisplayName || fileSourceLabel(a.source),
+    formatDateShort(a.createdAt),
+    a.caption,
+  ].filter(Boolean);
+  return '<div class="item file' + (sel ? ' selected' : '') + '">' +
+    '<button type="button" class="row-check" data-action="toggle-file-sel" data-id="' + esc(a.id) + '" aria-pressed="' + sel + '" aria-label="Select ' + esc(a.filename) + '">' + (sel ? ICONS.check : '') + '</button>' +
+    '<button type="button" class="item-main" data-action="file-click" data-id="' + esc(a.id) + '">' +
+      renderThumbHtml(a) +
       '<div class="item-text">' +
         '<div class="item-title"><span class="t" title="' + esc(a.filename) + '">' + esc(a.filename) + '</span></div>' +
-        '<p class="item-sub">' + esc(formatSize(a.sizeBytes)) + (a.caption ? ', ' + esc(a.caption) : '') + '</p>' +
+        '<p class="item-sub" title="' + esc(subParts.join(', ')) + '">' + esc(subParts.join(', ')) + '</p>' +
       '</div>' +
-      '<div class="item-end">' +
-        '<button type="button" class="btn btn-quiet btn-sm" data-action="copy-text" data-val="' + esc(a.id) + '" aria-label="Copy ID for ' + esc(a.filename) + '">Copy ID</button>' +
-        '<button type="button" class="btn btn-quiet btn-danger btn-icon btn-sm" data-action="delete-att" data-id="' + esc(a.id) + '" aria-label="Delete ' + esc(a.filename) + '" title="Delete">' + ICONS.x + '</button>' +
-      '</div>' +
-    '</div>';
-  }).join('') + '</div>';
+    '</button>' +
+    '<div class="item-end">' +
+      '<button type="button" class="btn btn-quiet btn-sm" data-action="copy-text" data-val="' + esc(a.id) + '" aria-label="Copy ID for ' + esc(a.filename) + '">Copy ID</button>' +
+      '<button type="button" class="btn btn-quiet btn-danger btn-icon btn-sm" data-action="delete-att" data-id="' + esc(a.id) + '" aria-label="Delete ' + esc(a.filename) + '" title="Delete">' + ICONS.x + '</button>' +
+    '</div>' +
+  '</div>';
+}
+
+function renderFilesBrowser() {
+  const f = state.files;
+  const selectBtn = $('files-select-btn');
+  if (selectBtn) {
+    selectBtn.textContent = f.selectMode ? 'Done' : 'Select';
+    selectBtn.setAttribute('aria-pressed', String(f.selectMode));
+  }
+
+  const banner = $('files-attach-banner');
+  if (banner) {
+    if (f.attachTargetDraftId) {
+      const targetDraft = state.drafts.find((d) => d.id === f.attachTargetDraftId);
+      const targetName = targetDraft ? (targetDraft.chat_display_name || targetDraft.chat_id) : 'draft';
+      banner.hidden = false;
+      banner.innerHTML = '<span>Click any file to attach it to the draft for <strong>' + esc(targetName) + '</strong></span>' +
+        '<button type="button" class="btn btn-sm" data-action="cancel-attach-mode">Cancel</button>';
+    } else {
+      banner.hidden = true;
+      banner.innerHTML = '';
+    }
+  }
+
+  setRoleText(
+    'files-summary',
+    f.loading && !f.items.length
+      ? 'Loading files…'
+      : f.total
+        ? (f.total + (f.total === 1 ? ' file, ' : ' files, ') + formatTotalSize(f.totalBytes))
+        : 'No matching files'
+  );
+
+  const activeFiltersEl = $('files-active-filters');
+  if (activeFiltersEl) {
+    const chips = [];
+    if (f.chatId) {
+      const chatLabel = (f.chats || []).find((c) => c.chatId === f.chatId)?.displayName ||
+        state.chats.find((c) => c.id === f.chatId)?.display_name || f.chatId;
+      chips.push('<span class="chip accent">Chat: ' + esc(chatLabel) + '</span>');
+    }
+    if (f.kind !== 'all') chips.push('<span class="chip">' + esc(f.kind) + '</span>');
+    if (f.query.trim()) chips.push('<span class="chip">“' + esc(f.query.trim()) + '”</span>');
+    if (chips.length || f.scope !== 'all') {
+      activeFiltersEl.hidden = false;
+      activeFiltersEl.innerHTML = chips.join('') +
+        '<button type="button" class="btn btn-quiet btn-sm" data-action="clear-files-filters">Clear filters</button>';
+    } else {
+      activeFiltersEl.hidden = true;
+      activeFiltersEl.innerHTML = '';
+    }
+  }
+
+  const box = $('files-browser');
+  if (!box) return;
+  box.classList.toggle('select-mode', f.selectMode);
+
+  if (f.loading && !f.items.length) {
+    box.innerHTML = '<div class="skel tall"></div><div class="skel"></div>';
+  } else if (!f.items.length) {
+    box.innerHTML = hasActiveFileFilters()
+      ? '<div class="empty"><span class="empty-art">' + ICONS.file + '</span><h3>No matching files</h3><p>Try a different search term or filter.</p><button type="button" class="btn" data-action="clear-files-filters">Clear filters</button></div>'
+      : empty(ICONS.upload, 'No files yet', 'Upload files here or import a Signal chat archive in Settings.');
+  } else {
+    const groups = groupFilesByMonth(f.items);
+    box.innerHTML = groups.map((g) => {
+      const head = g.label
+        ? '<h3 class="files-group-h"><span>' + esc(g.label) + '</span><span class="muted">' + g.items.length + (g.items.length === 1 ? ' item, ' : ' items, ') + esc(formatTotalSize(g.bytes)) + '</span></h3>'
+        : '';
+      const body = f.view === 'list'
+        ? '<div class="list">' + g.items.map(renderFileListRow).join('') + '</div>'
+        : '<div class="file-grid">' + g.items.map(renderFileTile).join('') + '</div>';
+      return '<section class="files-group">' + head + body + '</section>';
+    }).join('');
+  }
+
+  const moreEl = $('files-more');
+  if (moreEl) {
+    if (f.items.length && f.total > 0) {
+      moreEl.hidden = false;
+      moreEl.innerHTML = '<span>Showing ' + f.items.length + ' of ' + f.total + '</span>' +
+        (f.hasMore
+          ? '<button type="button" class="btn btn-sm' + (f.loadingMore ? ' is-busy' : '') + '" data-action="load-more-files"' + (f.loadingMore ? ' disabled' : '') + '>Load more</button>'
+          : '');
+    } else {
+      moreEl.hidden = true;
+      moreEl.innerHTML = '';
+    }
+  }
+
+  const bulkBar = $('files-bulk-bar');
+  if (bulkBar) {
+    const count = f.selected.size;
+    if (f.selectMode || count > 0) {
+      let selBytes = 0;
+      for (const item of f.items) {
+        if (f.selected.has(item.id)) selBytes += item.sizeBytes || 0;
+      }
+      bulkBar.hidden = false;
+      bulkBar.innerHTML =
+        '<span class="bulk-bar-count">' + (count ? (count + ' selected (' + formatTotalSize(selBytes) + ')') : 'Select files') + '</span>' +
+        '<button type="button" class="btn btn-sm" data-action="select-loaded-files">Select loaded</button>' +
+        (count ? '<button type="button" class="btn btn-quiet btn-sm" data-action="clear-file-sel">Clear</button>' : '') +
+        '<button type="button" class="btn btn-sm btn-danger" data-action="bulk-delete-files"' + (count ? '' : ' disabled') + '>' + ICONS.trash + 'Delete</button>';
+    } else {
+      bulkBar.hidden = true;
+      bulkBar.innerHTML = '';
+    }
+  }
 }
 
 /* Rendering: Chats */
@@ -604,11 +1100,23 @@ async function openDrawer(kind, id, pushToHistory = true) {
   $('drawer').querySelector('[data-action="close-drawer"]').focus();
 
   try {
-    const path = kind === 'chat' ? 'chats' : 'contacts';
-    const data = await api('/admin/api/' + path + '/' + encodeURIComponent(id) + '/context');
-    if (state.currentDrawerEntity !== entity) return;
-    if (kind === 'chat') renderChatDrawer(data);
-    else renderContactDrawer(data);
+    if (kind === 'file') {
+      let file = state.fileIndex.get(id);
+      if (!file) {
+        const res = await api('/admin/api/attachments?query=' + encodeURIComponent(id) + '&limit=5&include_meta=0');
+        cacheFiles(res.attachments || []);
+        file = (res.attachments || []).find((item) => item.id === id) || state.fileIndex.get(id);
+      }
+      if (state.currentDrawerEntity !== entity) return;
+      if (!file) throw new Error('File not found');
+      renderFileDrawer(file);
+    } else {
+      const path = kind === 'chat' ? 'chats' : 'contacts';
+      const data = await api('/admin/api/' + path + '/' + encodeURIComponent(id) + '/context');
+      if (state.currentDrawerEntity !== entity) return;
+      if (kind === 'chat') renderChatDrawer(data);
+      else renderContactDrawer(data);
+    }
     body.classList.add('swap');
   } catch (err) {
     if (state.currentDrawerEntity === entity) {
@@ -690,6 +1198,7 @@ function renderChatDrawer(data) {
   let html = drawerHero(ch.display_name, ch.id, isGroup, subtitle, ch.description || c?.profile?.about) +
     '<div class="kv">' + drawerField('Access', policyControl(ch.id, ch.policy, 'Chat access')) +
     drawerField('Chat ID', esc(ch.id) + copyButton(ch.id, 'Copy ID')) +
+    (data.attachmentCount ? drawerField('Media & files', '<button type="button" class="btn btn-sm" data-action="open-chat-files" data-id="' + esc(ch.id) + '">Browse ' + data.attachmentCount + (data.attachmentCount === 1 ? ' file' : ' files') + '</button>') : '') +
     (c?.uuid ? drawerField('UUID', copyButton(c.uuid, 'Copy UUID')) : '') +
     (c?.phone_number ? drawerField('Phone', esc(c.phone_number) + copyButton(c.phone_number, 'Copy phone')) : '') +
     (c?.username ? drawerField('Username', esc('@' + c.username)) : '') + '</div>';
@@ -746,6 +1255,58 @@ function renderContactDrawer(data) {
     '</div>' +
     (c.signal_note ? '<section class="dsec"><h3 class="dsec-h">Signal note</h3><p class="hint">' + esc(c.signal_note) + '</p></section>' : '') +
     groupsSection(c.groups) + renderContextEditorHtml('contact', c.id, c.context);
+}
+
+function renderFileDrawer(a) {
+  const src = fileUrl(a);
+  const dl = fileUrl(a, true);
+  const base = mimeBase(a.contentType);
+  const ext = fileExt(a.filename, a.contentType);
+  const fallback = (always) =>
+    '<div class="stage-fallback' + (always ? ' always' : '') + '">' +
+      '<span class="tile-doc-ico">' + fileKindIcon(a.contentType) + '</span>' +
+      '<span class="tile-ext">' + esc(ext) + '</span>' +
+      '<span class="hint">' + esc(formatSize(a.sizeBytes)) + '</span>' +
+    '</div>';
+
+  let stageHtml = '';
+  if (isBrowserImage(base)) {
+    stageHtml = '<div class="file-stage"><img src="' + esc(src) + '" alt="' + esc(a.filename) + '" data-file-fallback="1" />' + fallback(false) + '</div>';
+  } else if (base.startsWith('video/')) {
+    stageHtml = '<div class="file-stage"><video controls preload="metadata" src="' + esc(src) + '"></video></div>';
+  } else if (base.startsWith('audio/')) {
+    stageHtml = '<div class="file-stage"><audio controls preload="metadata" src="' + esc(src) + '"></audio></div>';
+  } else {
+    stageHtml = '<div class="file-stage">' + fallback(true) + '</div>';
+  }
+
+  const pendingDrafts = state.drafts.filter((d) => d.status === 'pending' || d.status === 'failed');
+  const attachSection = pendingDrafts.length
+    ? '<section class="dsec"><h3 class="dsec-h">Attach to draft</h3><div class="file-drawer-attach">' +
+        '<select id="drawer-file-draft" class="field" aria-label="Draft">' +
+          pendingDrafts.map((d) => '<option value="' + esc(d.id) + '">' + esc(d.chat_display_name || d.chat_id) + '</option>').join('') +
+        '</select>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-action="attach-file-to-draft" data-id="' + esc(a.id) + '">Attach</button>' +
+      '</div></section>'
+    : '';
+
+  $('drawer-body').innerHTML = stageHtml +
+    '<h2 id="drawer-title" class="file-drawer-title">' + esc(a.filename) + '</h2>' +
+    '<div class="file-drawer-actions">' +
+      '<button type="button" class="btn btn-sm" data-action="copy-text" data-val="' + esc(a.id) + '">' + ICONS.copy + 'Copy ID</button>' +
+      '<a class="btn btn-sm" href="' + esc(dl) + '" download="' + esc(a.filename) + '">' + ICONS.download + 'Download</a>' +
+      '<button type="button" class="btn btn-sm btn-danger" data-action="delete-att" data-id="' + esc(a.id) + '">' + ICONS.trash + 'Delete</button>' +
+    '</div>' +
+    '<div class="kv">' +
+      drawerField('Source', esc(fileSourceLabel(a.source))) +
+      (a.chatId ? drawerField('Chat', '<button type="button" class="btn btn-quiet btn-sm" data-action="open-drawer" data-type="chat" data-id="' + esc(a.chatId) + '">' + esc(a.chatDisplayName || a.chatId) + '</button>') : '') +
+      drawerField('Type', esc(a.contentType)) +
+      drawerField('Size', esc(formatSize(a.sizeBytes))) +
+      drawerField('Saved', esc(formatDateShort(a.createdAt))) +
+      drawerField('ID', esc(a.id)) +
+      (a.caption ? drawerField('Caption', esc(a.caption)) : '') +
+    '</div>' +
+    attachSection;
 }
 
 /* Rendering: Automations */
@@ -1158,6 +1719,30 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  const inboxTab = e.target.closest('[data-inbox-tab]');
+  if (inboxTab) {
+    if (inboxTab.dataset.inboxTab === 'drafts') state.files.attachTargetDraftId = null;
+    setInboxTab(inboxTab.dataset.inboxTab);
+    return;
+  }
+
+  const filesScope = e.target.closest('[data-files-scope]');
+  if (filesScope) {
+    state.files.scope = filesScope.dataset.filesScope;
+    markSelection('[data-files-scope]', filesScope);
+    loadFilesPage(true);
+    return;
+  }
+
+  const filesView = e.target.closest('[data-files-view]');
+  if (filesView) {
+    state.files.view = filesView.dataset.filesView;
+    try { localStorage.setItem('sah_files_view', state.files.view); } catch {}
+    markSelection('[data-files-view]', filesView);
+    renderFilesBrowser();
+    return;
+  }
+
   const guideTab = e.target.closest('[data-guide]');
   if (guideTab) {
     state.guideTab = guideTab.dataset.guide;
@@ -1228,6 +1813,85 @@ document.addEventListener('click', async (e) => {
     } else if (action === 'refresh-inbox') {
       await Promise.all([loadDrafts(), loadAttachments(), loadStatus()]);
       toast('Refreshed');
+    } else if (action === 'open-files-library') {
+      await openFilesLibrary({ focusSearch: true });
+    } else if (action === 'open-chat-files') {
+      const chatId = actEl.dataset.id;
+      closeDrawer();
+      await openFilesLibrary({ chatId, scope: 'all' });
+    } else if (action === 'pick-draft-att') {
+      await openFilesLibrary({ attachDraftId: actEl.dataset.id, focusSearch: true });
+    } else if (action === 'cancel-attach-mode') {
+      state.files.attachTargetDraftId = null;
+      renderFilesBrowser();
+    } else if (action === 'toggle-files-select') {
+      state.files.selectMode = !state.files.selectMode;
+      if (!state.files.selectMode) state.files.selected.clear();
+      renderFilesBrowser();
+    } else if (action === 'toggle-file-sel') {
+      const id = actEl.dataset.id;
+      if (state.files.selected.has(id)) state.files.selected.delete(id);
+      else state.files.selected.add(id);
+      if (state.files.selected.size && !state.files.selectMode) state.files.selectMode = true;
+      renderFilesBrowser();
+    } else if (action === 'select-loaded-files') {
+      for (const item of state.files.items) state.files.selected.add(item.id);
+      state.files.selectMode = true;
+      renderFilesBrowser();
+    } else if (action === 'clear-file-sel') {
+      state.files.selected.clear();
+      renderFilesBrowser();
+    } else if (action === 'load-more-files') {
+      await loadFilesPage(false);
+    } else if (action === 'clear-files-filters') {
+      state.files.query = '';
+      state.files.scope = 'all';
+      state.files.kind = 'all';
+      state.files.chatId = '';
+      syncFileFilterControls();
+      await loadFilesPage(true);
+    } else if (action === 'file-click') {
+      const id = actEl.dataset.id;
+      if (state.files.attachTargetDraftId) {
+        const draftId = state.files.attachTargetDraftId;
+        await api('/admin/api/drafts/' + encodeURIComponent(draftId), {
+          method: 'PATCH',
+          body: JSON.stringify({ add_attachment_ids: [id] }),
+        });
+        state.files.attachTargetDraftId = null;
+        setInboxTab('drafts');
+        await loadDrafts();
+        toast('Attached to draft');
+      } else if (state.files.selectMode) {
+        if (state.files.selected.has(id)) state.files.selected.delete(id);
+        else state.files.selected.add(id);
+        renderFilesBrowser();
+      } else {
+        await openDrawer('file', id, true);
+      }
+    } else if (action === 'attach-file-to-draft') {
+      const fileId = actEl.dataset.id;
+      const draftId = $('drawer-file-draft')?.value;
+      if (!draftId) return;
+      await api('/admin/api/drafts/' + encodeURIComponent(draftId), {
+        method: 'PATCH',
+        body: JSON.stringify({ add_attachment_ids: [fileId] }),
+      });
+      toast('Attached to draft');
+      await loadDrafts();
+    } else if (action === 'bulk-delete-files') {
+      const ids = Array.from(state.files.selected);
+      if (!ids.length) return;
+      if (!await confirmAction('Delete ' + ids.length + (ids.length === 1 ? ' file?' : ' files?'), 'Selected files will be permanently removed from the Hub.', 'Delete')) return;
+      const res = await api('/admin/api/attachments/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify({ ids }),
+      });
+      state.files.selected.clear();
+      state.files.selectMode = false;
+      const skippedCount = Array.isArray(res.skipped) ? res.skipped.length : 0;
+      toast(skippedCount ? ('Deleted ' + res.deletedCount + '; skipped ' + skippedCount + ' in active drafts') : ('Deleted ' + res.deletedCount + ' file(s)'));
+      await Promise.all([loadAttachments(), loadDrafts()]);
     } else if (action === 'refresh-automation') {
       await loadAutomation();
       toast('Refreshed');
@@ -1296,8 +1960,14 @@ document.addEventListener('click', async (e) => {
       toast('Attachment removed');
       await loadDrafts();
     } else if (action === 'delete-att') {
+      const delId = actEl.dataset.id;
       if (!await confirmAction('Delete file?', 'This removes the file from the Hub.', 'Delete')) return;
-      await api('/admin/api/attachments/' + encodeURIComponent(actEl.dataset.id), { method: 'DELETE' });
+      await api('/admin/api/attachments/' + encodeURIComponent(delId), { method: 'DELETE' });
+      state.fileIndex.delete(delId);
+      state.files.selected.delete(delId);
+      if (state.currentDrawerEntity?.kind === 'file' && state.currentDrawerEntity.id === delId) {
+        closeDrawer();
+      }
       toast('File deleted');
       await Promise.all([loadAttachments(), loadDrafts()]);
     } else if (action === 'save-context') {
@@ -1442,6 +2112,15 @@ document.addEventListener('change', async (e) => {
     $('rul-chats-summary').textContent = count ? count + (count === 1 ? ' chat selected' : ' chats selected') : 'All enabled chats';
   } else if (el.id === 'att-file' && el.files?.length) {
     await uploadAdminFiles(el.files);
+  } else if (el.id === 'files-kind') {
+    state.files.kind = el.value || 'all';
+    await loadFilesPage(true);
+  } else if (el.id === 'files-chat') {
+    state.files.chatId = el.value || '';
+    await loadFilesPage(true);
+  } else if (el.id === 'files-sort') {
+    state.files.sort = el.value || 'newest';
+    await loadFilesPage(true);
   }
 });
 
@@ -1449,6 +2128,7 @@ document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.dataset.draftBody) state.draftEdits.set(el.dataset.draftBody, el.value);
   else if (el.id === 'chat-search') scheduleChatSearch();
+  else if (el.id === 'files-search') scheduleFilesSearch();
   else if (el.id === 'contact-search') renderPeople();
   else if (el.id === 'rul-chat-search') filterRuleChats();
   else if (el.id === 'drawer-roster-search') {
@@ -1520,9 +2200,23 @@ document.addEventListener('submit', async (e) => {
 document.addEventListener('keydown', (e) => {
   const dialog = state.activeModal || (state.currentDrawerEntity ? $('drawer') : null);
   if (!dialog) {
+    if (e.key === 'Escape' && (state.files.selectMode || state.files.attachTargetDraftId)) {
+      e.preventDefault();
+      state.files.selectMode = false;
+      state.files.selected.clear();
+      state.files.attachTargetDraftId = null;
+      renderFilesBrowser();
+      return;
+    }
     if (e.key !== '/' || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || e.isComposing ||
         e.target.closest('input, textarea, select, [contenteditable]')) return;
-    const search = state.tab === 'chats' ? $('chat-search') : state.tab === 'people' ? $('contact-search') : null;
+    const search = state.tab === 'chats'
+      ? $('chat-search')
+      : state.tab === 'people'
+        ? $('contact-search')
+        : (state.tab === 'inbox' && state.inboxTab === 'files')
+          ? $('files-search')
+          : null;
     if (search) {
       e.preventDefault();
       search.focus();
@@ -1550,10 +2244,19 @@ function initStaticListeners() {
   const markScrolled = () => $('topbar').classList.toggle('scrolled', window.scrollY > 0);
   window.addEventListener('scroll', markScrolled, { passive: true });
   markScrolled();
-  const dz = $('att-dropzone');
-  if (dz) {
+  document.addEventListener('error', (e) => {
+    const img = e.target;
+    if (img && img.tagName === 'IMG' && img.hasAttribute('data-file-fallback')) {
+      img.closest('.thumb, .att, .file-tile, .file-stage')?.classList.add('is-broken');
+    }
+  }, true);
+  ['att-dropzone', 'inbox-panel-files'].forEach((dzId) => {
+    const dz = $(dzId);
+    if (!dz) return;
     dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
-    dz.addEventListener('dragleave', () => { dz.classList.remove('over'); });
+    dz.addEventListener('dragleave', (e) => {
+      if (!dz.contains(e.relatedTarget)) dz.classList.remove('over');
+    });
     dz.addEventListener('drop', async (e) => {
       e.preventDefault();
       dz.classList.remove('over');
@@ -1561,7 +2264,7 @@ function initStaticListeners() {
         await uploadAdminFiles(e.dataTransfer.files);
       }
     });
-  }
+  });
   document.querySelectorAll('.modal').forEach((m) => {
     m.addEventListener('click', (e) => { if (e.target === m) closeModals(); });
   });

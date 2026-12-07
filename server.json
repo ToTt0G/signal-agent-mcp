@@ -1,21 +1,21 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.tott0g/signal-agent-mcp",
+  "name": "io.github.ToTt0G/signal-agent-mcp",
   "title": "Signal Agent Hub (signal-agent-mcp)",
-  "description": "Self-hosted Signal Messenger MCP server & AI agent hub: 71 tools, 5 prompts, 5 resources, OAuth 2.1, MCP Events, per-chat privacy gates, mobile draft approvals, FTS5 search, attachments, webhooks, Web UI & stdio bridge.",
+  "description": "Self-hosted Signal Messenger MCP server: 71 tools, OAuth 2.1, per-chat privacy & draft approvals",
   "repository": {
     "url": "https://github.com/ToTt0G/signal-agent-mcp",
     "source": "github"
   },
   "websiteUrl": "https://tott0g.github.io/signal-agent-mcp/",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/tott0g/signal-agent-mcp:latest",
+      "identifier": "ghcr.io/tott0g/signal-agent-mcp:1.0.1",
       "transport": {
         "type": "streamable-http",
-        "url": "https://signal-mcp.example.com/mcp"
+        "url": "http://localhost:8090/mcp"
       },
       "environmentVariables": [
         {

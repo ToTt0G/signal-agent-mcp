@@ -8,9 +8,16 @@ import {
   SESSION_COOKIE_NAME,
   SessionManager,
 } from "../auth/session.js";
-import { ChatPolicy, HubDatabase } from "../db/database.js";
+import {
+  AttachmentKind,
+  AttachmentScope,
+  AttachmentSort,
+  AttachmentSource,
+  ChatPolicy,
+  HubDatabase,
+} from "../db/database.js";
 import { EventDispatcher } from "../routing/dispatcher.js";
-import { AttachmentService } from "../services/attachments.js";
+import { AttachmentService, normalizeMime } from "../services/attachments.js";
 import { DirectoryService } from "../services/directory.js";
 import { DraftService } from "../services/drafts.js";
 import { parseHistoryImportPayload } from "../services/history-import.js";
@@ -33,6 +40,40 @@ function getClientIp(c: { req: { header: (name: string) => string | undefined } 
   if (xff) return xff.split(",")[0].trim();
   return "unknown";
 }
+
+const ADMIN_SAFE_INLINE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "audio/mpeg",
+  "audio/ogg",
+  "audio/mp4",
+  "audio/aac",
+  "audio/wav",
+  "audio/webm",
+  "application/pdf",
+  "text/plain",
+]);
+
+const attachmentListQuerySchema = z.object({
+  query: z.string().optional(),
+  scope: z.enum(["all", "uploaded", "incoming"]).optional(),
+  source: z
+    .enum(["signal_incoming", "approvals_upload", "agent_upload", "admin_upload"])
+    .optional(),
+  kind: z.enum(["all", "image", "video", "audio", "document"]).optional(),
+  chat_id: z.string().optional(),
+  sort: z.enum(["newest", "oldest", "largest", "name"]).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+  include_meta: z.enum(["0", "1", "true", "false"]).optional(),
+});
 
 export class AdminRoutes {
   private readonly linkSessions = new Map<string, PendingLinkSession>();
@@ -250,7 +291,14 @@ export class AdminRoutes {
         const ctx = await this.directoryService.getChatContext(c.req.param("id"), {
           include_recent_messages: false,
         });
-        return c.json(ctx);
+        const chatObj = ctx.chat as { id?: string } | undefined;
+        return c.json({
+          ...ctx,
+          attachmentCount:
+            typeof chatObj?.id === "string"
+              ? this.db.countAttachmentsByChat(chatObj.id)
+              : 0,
+        });
       } catch (err) {
         return c.json({ error: (err as Error).message }, 404);
       }
@@ -480,9 +528,12 @@ export class AdminRoutes {
       const drafts = [...this.db.listDraftsForReview(), ...this.db.listDraftHistory(25)].map((d) => ({
         ...d,
         chat_display_name: this.db.getChat(d.chat_id)?.display_name ?? d.chat_id,
-        attachments: this.attachmentService.resolveDraftAttachmentSummaries(
-          d.attachments_json
-        ),
+        attachments: this.attachmentService
+          .resolveDraftAttachmentSummaries(d.attachments_json)
+          .map((a) => ({
+            ...a,
+            adminFileUrl: `/admin/api/attachments/${encodeURIComponent(a.id)}/file`,
+          })),
       }));
       return c.json({ drafts });
     });
@@ -513,10 +564,94 @@ export class AdminRoutes {
     });
 
     app.get("/admin/api/attachments", (c) => {
-      const rows = this.db.listAttachments({ limit: 100 });
-      return c.json({
-        attachments: rows.map((r) => this.attachmentService.formatSummary(r)),
-      });
+      try {
+        const parsed = attachmentListQuerySchema.parse(c.req.query());
+        const offset = parsed.offset ?? 0;
+        const includeMeta =
+          parsed.include_meta === undefined
+            ? offset === 0
+            : parsed.include_meta === "1" || parsed.include_meta === "true";
+        const result = this.db.queryAttachments({
+          query: parsed.query,
+          scope: parsed.scope as AttachmentScope | undefined,
+          source: parsed.source as AttachmentSource | undefined,
+          kind: parsed.kind as AttachmentKind | undefined,
+          chat_id: parsed.chat_id || undefined,
+          sort: parsed.sort as AttachmentSort | undefined,
+          limit: parsed.limit ?? 48,
+          offset,
+          includeMeta,
+        });
+        return c.json({
+          attachments: result.items.map((r) => ({
+            ...this.attachmentService.formatSummary(r),
+            chatDisplayName: r.chat_display_name ?? null,
+            adminFileUrl: `/admin/api/attachments/${encodeURIComponent(r.id)}/file`,
+          })),
+          total: result.total,
+          totalBytes: result.totalBytes,
+          hasMore: result.hasMore,
+          nextOffset: result.nextOffset,
+          stats: result.stats ?? null,
+          chats: result.chats ?? null,
+        });
+      } catch (err) {
+        return c.json({ error: (err as Error).message }, 400);
+      }
+    });
+
+    app.get("/admin/api/attachments/:id/file", (c) => {
+      const att = this.db.getAttachment(c.req.param("id"));
+      if (!att) {
+        return c.json({ error: "Attachment not found" }, 404);
+      }
+      let buf: Buffer;
+      try {
+        buf = this.attachmentService.readBuffer(att);
+      } catch {
+        return c.json({ error: "Attachment data unavailable" }, 404);
+      }
+      const mime = normalizeMime(att.content_type);
+      const forceDownload = c.req.query("download") === "1";
+      const disposition =
+        !forceDownload && ADMIN_SAFE_INLINE_MIMES.has(mime) ? "inline" : "attachment";
+      c.header("content-type", mime);
+      c.header("content-length", String(buf.length));
+      c.header("x-content-type-options", "nosniff");
+      c.header("cache-control", "private, max-age=300");
+      c.header(
+        "content-disposition",
+        `${disposition}; filename="${att.filename.replace(/["\\\r\n]/g, "_")}"`
+      );
+      return c.body(new Uint8Array(buf), 200);
+    });
+
+    app.post("/admin/api/attachments/bulk-delete", async (c) => {
+      try {
+        const parsed = z
+          .object({ ids: z.array(z.string().min(1)).min(1).max(200) })
+          .parse(await c.req.json());
+        const deletedIds: string[] = [];
+        const skipped: Array<{ id: string; reason: string }> = [];
+        for (const id of new Set(parsed.ids)) {
+          try {
+            if (this.attachmentService.deleteAttachment(id)) {
+              deletedIds.push(id);
+            } else {
+              skipped.push({ id, reason: "Attachment not found" });
+            }
+          } catch (err) {
+            skipped.push({ id, reason: (err as Error).message });
+          }
+        }
+        return c.json({
+          deletedIds,
+          deletedCount: deletedIds.length,
+          skipped,
+        });
+      } catch (err) {
+        return c.json({ error: (err as Error).message }, 400);
+      }
     });
 
     app.post("/admin/api/attachments/upload", async (c) => {
@@ -540,7 +675,13 @@ export class AdminRoutes {
             caption,
             createdBy: "admin-ui",
           });
-          return c.json({ attachment: summary });
+          return c.json({
+            attachment: {
+              ...summary,
+              chatDisplayName: null,
+              adminFileUrl: `/admin/api/attachments/${encodeURIComponent(summary.id)}/file`,
+            },
+          });
         }
 
         const parsed = z
@@ -559,7 +700,13 @@ export class AdminRoutes {
           caption: parsed.caption,
           createdBy: "admin-ui",
         });
-        return c.json({ attachment: summary });
+        return c.json({
+          attachment: {
+            ...summary,
+            chatDisplayName: null,
+            adminFileUrl: `/admin/api/attachments/${encodeURIComponent(summary.id)}/file`,
+          },
+        });
       } catch (err) {
         return c.json({ error: (err as Error).message }, 400);
       }

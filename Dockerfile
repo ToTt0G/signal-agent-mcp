@@ -21,6 +21,7 @@ LABEL org.opencontainers.image.title="Signal Agent MCP"
 LABEL org.opencontainers.image.description="Self-hosted Signal Messenger MCP server, OAuth 2.1 gateway, policy & draft engine, and webhook hub for AI agents"
 LABEL org.opencontainers.image.source="https://github.com/ToTt0G/signal-agent-mcp"
 LABEL org.opencontainers.image.licenses="MIT"
+LABEL io.modelcontextprotocol.server.name="io.github.ToTt0G/signal-agent-mcp"
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 8090) + '/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
