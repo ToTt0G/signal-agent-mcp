@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Signal Agent Hub (signal-agent-mcp) — Self-Hosted Signal Messenger MCP Server</title>
+  <meta name="description" content="Connect Signal Messenger to ChatGPT Dots, Claude, Claude Code, Claude Desktop, Cursor, VS Code, Codex, and webhooks. Self-hosted Signal MCP server with 71 tools, 5 prompts, 5 resources, OAuth 2.1, per-chat privacy gates, mobile draft approvals, FTS5 search, attachments, and stdio bridge." />
+  <link rel="canonical" href="https://tott0g.github.io/signal-agent-mcp/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Signal Agent Hub (signal-agent-mcp) — Signal Messenger MCP Server" />
+  <meta property="og:description" content="Self-hosted Signal MCP server with 71 tools, OAuth 2.1, MCP Events, per-chat privacy policies, human-in-the-loop Signal approvals, FTS5 search, attachments, Web UI & stdio bridge." />
+  <meta property="og:url" content="https://tott0g.github.io/signal-agent-mcp/" />
+  <meta property="og:image" content="https://tott0g.github.io/signal-agent-mcp/dashboard-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Signal Agent Hub (signal-agent-mcp) — Signal MCP Server" />
+  <meta name="twitter:description" content="Self-hosted Signal Messenger MCP server for ChatGPT Dots, Claude, Cursor, Codex & webhooks." />
+  <meta name="twitter:image" content="https://tott0g.github.io/signal-agent-mcp/dashboard-preview.png" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Signal Agent Hub (signal-agent-mcp)",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Linux, macOS, Docker (amd64, arm64)",
+    "license": "https://opensource.org/licenses/MIT",
+    "url": "https://github.com/ToTt0G/signal-agent-mcp",
+    "downloadUrl": "https://github.com/ToTt0G/signal-agent-mcp/pkgs/container/signal-agent-mcp",
+    "screenshot": "https://tott0g.github.io/signal-agent-mcp/dashboard-preview.png",
+    "description": "Self-hosted Signal Messenger MCP server and AI agent gateway featuring 71 MCP tools, 5 prompts, 5 resources, Remote OAuth 2.1, MCP Events, per-chat privacy gates, Signal Approvals drafts, polls, scheduled sends, FTS5 BM25 search, attachments, Web UI, and stdio bridge.",
+    "softwareVersion": "1.0.0"
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Does Signal Agent Hub store or expose all my Signal chats automatically?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. Every DM and group defaults to ignored (default-deny). Ignored chats are never persisted in SQLite or readable by MCP clients until you switch them to read_only, draft_only, or auto_send."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Which AI clients work with signal-agent-mcp?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Every major cloud and local MCP client works: ChatGPT and ChatGPT Dots (OAuth 2.1 + MCP Events), Claude and Claude Cloud Routines, Claude Code, Claude Desktop (via stdio or remote), Cursor, VS Code Copilot, Codex, and T3 Code."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can agents send Signal messages without my approval?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Only in chats explicitly set to auto_send. Chats set to draft_only restrict agents to creating drafts that you approve via Signal reactions, quote-replies, or the Web Admin UI. You can also lock the entire server to read-only via MCP_READONLY=true."
+        }
+      }
+    ]
+  }
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f1f3f8;
+      --card: #ffffff;
+      --subtle: #e9ecf4;
+      --ink: #131a2c;
+      --muted: #525b72;
+      --border: #dfe3ee;
+      --accent: #3355e8;
+      --accent-hover: #2340c9;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e1221;
+        --card: #151a2c;
+        --subtle: #1a2034;
+        --ink: #e9ecf5;
+        --muted: #a4abc2;
+        --border: #242b42;
+        --accent: #7d94ff;
+        --accent-hover: #98aaff;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 48px 20px 72px; }
+    .hero { text-align: center; max-width: 780px; margin: 0 auto 40px; }
+    .eyebrow {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0 0 14px;
+      font-size: clamp(30px, 5vw, 46px);
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+    }
+    .lead { margin: 0 auto 24px; font-size: 18px; color: var(--muted); }
+    .cta-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 11px 20px;
+      border-radius: 10px;
+      font-weight: 600;
+      text-decoration: none;
+      font-size: 15px;
+      border: 1px solid var(--border);
+      color: var(--ink);
+      background: var(--card);
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.primary:hover { background: var(--accent-hover); }
+    .shot {
+      display: block;
+      width: 100%;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      margin: 34px 0 44px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.16);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-bottom: 44px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .card h2 { margin: 0 0 8px; font-size: 17px; }
+    .card p { margin: 0; font-size: 14.5px; color: var(--muted); }
+    pre {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      overflow-x: auto;
+      font-size: 13.5px;
+    }
+    footer {
+      margin-top: 56px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    footer a { color: var(--ink); text-decoration: none; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="hero">
+      <span class="eyebrow">Open-Source Signal MCP Server · 71 Tools</span>
+      <h1>Connect Signal Messenger to Any AI Agent</h1>
+      <p class="lead">
+        Self-hosted bridge pairing <code>signal-cli</code> with ChatGPT Dots, Claude, Claude Code, Claude Desktop, Cursor, VS Code, Codex, and webhooks — with default-deny chat privacy, mobile approvals, OAuth 2.1, FTS5 search, attachments, Web UI &amp; stdio bridge.
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="https://github.com/ToTt0G/signal-agent-mcp">View on GitHub</a>
+        <a class="btn" href="#quickstart">Docker Quick Start</a>
+      </div>
+    </section>
+
+    <img class="shot" src="./dashboard-preview.png" alt="Signal Agent Hub web dashboard preview" />
+
+    <section class="grid" aria-label="Key features">
+      <article class="card">
+        <h2>Default-Deny Privacy Gate</h2>
+        <p>Every DM and group starts as <code>ignored</code>. Choose <code>read_only</code>, <code>draft_only</code>, or <code>auto_send</code> per conversation, or enforce <code>MCP_READONLY=true</code>.</p>
+      </article>
+      <article class="card">
+        <h2>Mobile Approvals &amp; Rich Sends</h2>
+        <p>Approve drafts from Signal with <code>👍</code>/<code>❌</code>, send Markdown styles, <code>@mentions</code>, polls, stickers, voice notes, and scheduled sends.</p>
+      </article>
+      <article class="card">
+        <h2>Remote OAuth 2.1 + Stdio + Events</h2>
+        <p>Works everywhere: PKCE S256 OAuth, <code>io.modelcontextprotocol/events</code>, signed webhooks, plus a local <code>signal-agent-mcp</code> stdio bridge.</p>
+      </article>
+      <article class="card">
+        <h2>FTS5 Search, Media &amp; ZIP Backfill</h2>
+        <p>BM25 full-text search with highlighted snippets, quote-thread traversal, 25 MiB attachments, and Android Signal 4 GiB ZIP imports.</p>
+      </article>
+    </section>
+
+    <section id="quickstart">
+      <h2>2-Minute Docker Compose Quick Start</h2>
+      <pre><code>git clone https://github.com/ToTt0G/signal-agent-mcp.git
+cd signal-agent-mcp
+cp .env.example .env
+# Set ADMIN_PASSWORD (and PUBLIC_URL for remote clients)
+docker compose up -d</code></pre>
+    </section>
+
+    <footer>
+      <span>Signal Agent Hub · MIT License · Independent project, not affiliated with Signal</span>
+      <span>
+        <a href="https://github.com/ToTt0G/signal-agent-mcp">GitHub</a> ·
+        <a href="https://github.com/ToTt0G/signal-agent-mcp/blob/main/TOOLS.md">Tools</a> ·
+        <a href="./llms.txt">llms.txt</a> ·
+        <a href="https://github.com/ToTt0G/signal-agent-mcp/issues">Issues</a>
+      </span>
+    </footer>
+  </main>
+</body>
+</html>

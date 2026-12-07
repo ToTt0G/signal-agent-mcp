@@ -1,0 +1,34 @@
+# Signal Agent Hub (`signal-agent-mcp`)
+
+> Self-hosted Signal Messenger MCP server & AI agent gateway built with Node.js 24, TypeScript, SQLite (FTS5), and `signal-cli`. Exposes 71 MCP tools (69 default, 26 `core`), 5 MCP Prompts, 5 MCP Resources, and 4 MCP Events (`2026-07-28`) over Remote OAuth 2.1 Streamable HTTP (`/mcp`) and local stdio (`signal-agent-mcp`).
+
+- Repository: https://github.com/ToTt0G/signal-agent-mcp
+- Tool Reference: https://github.com/ToTt0G/signal-agent-mcp/blob/main/TOOLS.md
+- Container Image: `ghcr.io/tott0g/signal-agent-mcp:latest` (`linux/amd64`, `linux/arm64`)
+- Docs / Homepage: https://tott0g.github.io/signal-agent-mcp/
+- License: MIT
+
+## Core Capabilities
+
+- **MCP Clients Supported**: ChatGPT & ChatGPT Dots (OAuth 2.1 + MCP Events), Claude & Claude Cloud Routines, Claude Code, Claude Desktop (`signal-agent-mcp` stdio), Cursor, VS Code / GitHub Copilot, Codex, T3 Code, and any Streamable HTTP client.
+- **Privacy Policies & Safety Guards**: Every Signal DM and group defaults to `ignored` (never stored or readable) until set to `read_only`, `draft_only`, or `auto_send`. Optional global `MCP_READONLY=true` lock and opt-in `ENABLE_DANGEROUS_ACCOUNT_TOOLS=true` gate.
+- **Rich Messaging, Polls & Scheduled Delivery**: Markdown-to-Signal `textStyle`, UTF-16 `@mentions`, auto-filled quote replies, `voice_note`, `view_once`, link previews, stickers, `edit_message`, `delete_message`, `pin_message`/`unpin_message`, typing indicators, read receipts, Signal polls (`create_poll`, `vote_poll`, `terminate_poll`), and atomic scheduled messages.
+- **Approvals Chat Workflow**: Agents stage drafts in `draft_only` chats; owners review, edit, attach files, and approve via Signal reactions (`👍`/`❌`), quote-replies, `!send <id>`, Web UI, or `send_draft`.
+- **Proactive Wake-Ups**: Native `io.modelcontextprotocol/events` (`signal.message.received`, `signal.approvals.message`, `signal.reaction.received`, `signal.draft.updated`) plus coalesced HMAC-signed webhooks (`t3_webhook`, `claude_routine`, `generic_webhook`).
+- **History, FTS5 Search & Context**: BM25 relevance ranking with highlighted snippets and fallback search, full contact/group roster sync, custom agent memory (`set_context_note`), quote-thread traversal (`get_thread`), timeline buckets (`get_chat_timeline`), `chat_activity`, JSON/CSV `export_messages`, 25 MiB attachments, and Android Signal `.zip` export imports (up to 4 GiB with media).
+
+## Quick Start (Docker Compose)
+
+1. `git clone https://github.com/ToTt0G/signal-agent-mcp.git && cd signal-agent-mcp`
+2. `cp .env.example .env` (set `ADMIN_PASSWORD`, optionally `PUBLIC_URL` and `SESSION_SECRET`)
+3. `docker compose up -d`
+4. Open `http://localhost:8090/admin`, scan the QR code in Signal Mobile (`Settings -> Linked Devices`), sync contacts/groups, and enable desired chats.
+
+## Endpoints
+
+- `/admin`: Web dashboard (session cookie auth, desktop + mobile responsive, light/system/dark)
+- `/mcp`: Streamable HTTP MCP endpoint (`2026-07-28` + legacy JSON-RPC; supports `?profile=core|full`)
+- `/.well-known/oauth-protected-resource`, `/.well-known/oauth-authorization-server`: OAuth 2.1 discovery
+- `/oauth/register`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`: PKCE `S256` OAuth 2.1 + DCR + CIMD
+- `/files/:id`: HMAC-signed temporary attachment download endpoint
+- `/health`: Unauthenticated health check (`ok`, `signalCli`, `linkedAccount`)

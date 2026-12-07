@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://tott0g.github.io/signal-agent-mcp/sitemap.xml

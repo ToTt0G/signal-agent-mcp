@@ -1,0 +1,56 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.tott0g/signal-agent-mcp",
+  "title": "Signal Agent Hub (signal-agent-mcp)",
+  "description": "Self-hosted Signal Messenger MCP server & AI agent hub: 71 tools, 5 prompts, 5 resources, OAuth 2.1, MCP Events, per-chat privacy gates, mobile draft approvals, FTS5 search, attachments, webhooks, Web UI & stdio bridge.",
+  "repository": {
+    "url": "https://github.com/ToTt0G/signal-agent-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://tott0g.github.io/signal-agent-mcp/",
+  "version": "1.0.0",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/tott0g/signal-agent-mcp:latest",
+      "transport": {
+        "type": "streamable-http",
+        "url": "https://signal-mcp.example.com/mcp"
+      },
+      "environmentVariables": [
+        {
+          "name": "ADMIN_PASSWORD",
+          "description": "Password for the Web Admin UI and OAuth 2.1 sign-in screen.",
+          "isRequired": true,
+          "isSecret": true
+        },
+        {
+          "name": "PUBLIC_URL",
+          "description": "Public HTTPS base URL for OAuth 2.1 discovery and signed attachment download links.",
+          "isRequired": false
+        },
+        {
+          "name": "LOCAL_MCP_API_KEY",
+          "description": "Optional static Bearer token for CLI and IDE MCP clients (Claude Code, Cursor, Codex, T3 Code).",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "MCP_READONLY",
+          "description": "Set to true to restrict all MCP clients strictly to read-only tools.",
+          "isRequired": false
+        },
+        {
+          "name": "MCP_TOOL_PROFILE",
+          "description": "Default tool catalog profile: full (69 tools) or core (26 essential tools).",
+          "isRequired": false
+        },
+        {
+          "name": "SIGNAL_CLI_URL",
+          "description": "Internal base URL of the signal-cli HTTP/JSON-RPC daemon.",
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+name: signal-agent-mcp
+
+services:
+  signal-cli-init:
+    image: registry.gitlab.com/packaging/signal-cli/signal-cli-native:latest
+    user: "0:0"
+    entrypoint: ["chown", "-R", "signal-cli:signal-cli", "/var/lib/signal-cli"]
+    volumes:
+      - signal-cli-data:/var/lib/signal-cli
+    networks:
+      - signal-internal
+    restart: "no"
+
+  signal-cli:
+    image: registry.gitlab.com/packaging/signal-cli/signal-cli-native:latest
+    command: ["daemon", "--http", "0.0.0.0:8080", "--receive-mode=on-start"]
+    depends_on:
+      signal-cli-init:
+        condition: service_completed_successfully
+    volumes:
+      - signal-cli-data:/var/lib/signal-cli
+    tmpfs:
+      - /tmp:exec
+    expose:
+      - "8080"
+    networks:
+      - signal-internal
+    restart: unless-stopped
+
+  signal-agent-mcp:
+    image: ghcr.io/tott0g/signal-agent-mcp:latest
+    # Uncomment to build locally instead of pulling from GHCR:
+    # build: .
+    depends_on:
+      - signal-cli
+    ports:
+      - "${BIND_HOST:-0.0.0.0}:${PORT:-8090}:${PORT:-8090}"
+    environment:
+      PORT: ${PORT:-8090}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      DATA_DIR: /app/data
+      SIGNAL_CLI_URL: http://signal-cli:8080
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      LOCAL_MCP_API_KEY: ${LOCAL_MCP_API_KEY:-}
+      DEVICE_NAME: ${DEVICE_NAME:-Signal Agent Hub}
+      ALLOW_UNSAFE_LOCAL_WEBHOOKS: ${ALLOW_UNSAFE_LOCAL_WEBHOOKS:-false}
+      MCP_READONLY: ${MCP_READONLY:-false}
+      ENABLE_DANGEROUS_ACCOUNT_TOOLS: ${ENABLE_DANGEROUS_ACCOUNT_TOOLS:-false}
+      MCP_TOOL_PROFILE: ${MCP_TOOL_PROFILE:-full}
+    volumes:
+      - hub-data:/app/data
+    networks:
+      - signal-internal
+    restart: unless-stopped
+
+networks:
+  signal-internal: {}
+
+volumes:
+  signal-cli-data:
+  hub-data:

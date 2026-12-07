@@ -1,0 +1,28 @@
+runtime: container
+build:
+  dockerfile: Dockerfile
+  dockerBuildPath: .
+startCommand:
+  type: http
+  configSchema:
+    type: object
+    required:
+      - adminPassword
+      - signalCliUrl
+    properties:
+      adminPassword:
+        type: string
+        description: Password for the Web Admin UI and OAuth 2.1 sign-in screen.
+      signalCliUrl:
+        type: string
+        default: http://signal-cli:8080
+        description: Base URL of your signal-cli HTTP/JSON-RPC daemon.
+      publicUrl:
+        type: string
+        description: Public HTTPS URL for OAuth 2.1 metadata and signed attachment URLs.
+      localMcpApiKey:
+        type: string
+        description: Optional static Bearer token for local CLI and IDE MCP clients.
+  exampleConfig:
+    adminPassword: change-me-strong-password
+    signalCliUrl: http://signal-cli:8080
