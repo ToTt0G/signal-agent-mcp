@@ -8,11 +8,11 @@
     "source": "github"
   },
   "websiteUrl": "https://tott0g.github.io/signal-agent-mcp/",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/tott0g/signal-agent-mcp:1.0.1",
+      "identifier": "ghcr.io/tott0g/signal-agent-mcp:1.0.2",
       "transport": {
         "type": "streamable-http",
         "url": "http://localhost:8090/mcp"

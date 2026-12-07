@@ -9,10 +9,18 @@ import { SignalCliClient } from "../signal/client.js";
 import { DraftApprovalHandler } from "../signal/ingestor.js";
 import { AttachmentService, AttachmentSummary } from "./attachments.js";
 import { DirectoryService } from "./directory.js";
-import { parseMarkdownToSignalStyles } from "./formatting.js";
+import { parseMarkdownToSignalStyles, parseMentionString } from "./formatting.js";
+import {
+  compileMentionsForSend,
+  isE164,
+  isUuid,
+  ResolvedMention,
+  StoredMentionObject,
+} from "./mentions.js";
 
 export interface RichSendOptions {
   mentions?: string[];
+  parseMentions?: boolean;
   textStyles?: string[];
   parseMarkdown?: boolean;
   quoteMessage?: string | null;
@@ -55,6 +63,9 @@ export function serializeRichSendOptions(opts?: RichSendOptions | null): string 
   }
   if (opts.parseMarkdown === false) {
     cleaned.parseMarkdown = false;
+  }
+  if (opts.parseMentions === false) {
+    cleaned.parseMentions = false;
   }
   return Object.keys(cleaned).length > 0 ? JSON.stringify(cleaned) : null;
 }
@@ -173,7 +184,11 @@ export class DraftService implements DraftApprovalHandler {
     sendOptions?: RichSendOptions | null
   ): {
     message: string;
+    displayMessage: string;
     mentions?: string[];
+    resolvedMentions: ResolvedMention[];
+    archivedMentions: StoredMentionObject[];
+    mentionWarnings: string[];
     textStyles?: string[];
     quoteTimestamp?: number | null;
     quoteAuthor?: string | null;
@@ -190,20 +205,83 @@ export class DraftService implements DraftApprovalHandler {
     username?: string | null;
   } {
     const opts = sendOptions ?? {};
-    let message = rawBody;
-    let mentions = opts.mentions ? [...opts.mentions] : undefined;
-    let textStyles = opts.textStyles ? [...opts.textStyles] : undefined;
+    const compiled = compileMentionsForSend({
+      db: this.db,
+      chatId,
+      rawBody,
+      explicitMentions: opts.mentions,
+      explicitTextStyles: opts.textStyles,
+      parseMentions: opts.parseMentions,
+      directoryService: this.directoryService,
+    });
 
-    if (opts.parseMarkdown !== false && rawBody) {
-      const parsed = parseMarkdownToSignalStyles(rawBody, mentions);
-      message = parsed.message;
-      if (parsed.textStyles.length > 0) {
+    let message = compiled.wirePreMd;
+    let displayMessage = compiled.displayPreMd;
+    let mentions =
+      compiled.mentionsPreMd.length > 0
+        ? compiled.mentionsPreMd.map((m) => `${m.start}:${m.length}:${m.author}`)
+        : undefined;
+    let textStyles = compiled.shiftedTextStyles
+      ? [...compiled.shiftedTextStyles]
+      : undefined;
+
+    if (opts.parseMarkdown !== false && compiled.wirePreMd) {
+      const parsedWire = parseMarkdownToSignalStyles(
+        compiled.wirePreMd,
+        compiled.mentionsPreMd
+      );
+      message = parsedWire.message;
+      if (parsedWire.textStyles.length > 0) {
         textStyles = textStyles
-          ? [...textStyles, ...parsed.textStyles]
-          : parsed.textStyles;
+          ? [...textStyles, ...parsedWire.textStyles]
+          : parsedWire.textStyles;
       }
-      if (mentions && mentions.length > 0) {
-        mentions = parsed.mentions;
+      if (compiled.mentionsPreMd.length > 0) {
+        mentions = parsedWire.mentions;
+      }
+      displayMessage = parseMarkdownToSignalStyles(compiled.displayPreMd).message;
+    }
+
+    const resolvedMentions: ResolvedMention[] = [];
+    const archivedMentions: StoredMentionObject[] = [];
+    if (mentions && mentions.length > 0) {
+      for (let idx = 0; idx < mentions.length; idx++) {
+        const parsed = parseMentionString(mentions[idx]);
+        if (!parsed) continue;
+        const matchedCand =
+          compiled.mentionsPreMd[idx]?.author === parsed.author
+            ? compiled.mentionsPreMd[idx]?.candidate
+            : compiled.mentionsPreMd.find((m) => m.author === parsed.author)?.candidate;
+        const fallbackContact = matchedCand
+          ? null
+          : this.db.findContactByPhoneOrUuid(parsed.author);
+        const uuid =
+          matchedCand?.uuid ??
+          fallbackContact?.uuid ??
+          (isUuid(parsed.author) ? parsed.author : null);
+        const phoneNumber =
+          matchedCand?.phone_number ??
+          fallbackContact?.phone_number ??
+          (isE164(parsed.author) ? parsed.author : null);
+        const displayName =
+          matchedCand?.display_name ??
+          fallbackContact?.display_name ??
+          parsed.author;
+        resolvedMentions.push({
+          start: parsed.start,
+          length: parsed.length,
+          address: parsed.author,
+          display_name: displayName,
+          uuid,
+          phone_number: phoneNumber,
+        });
+        archivedMentions.push({
+          start: parsed.start,
+          length: parsed.length,
+          ...(uuid ? { uuid } : {}),
+          ...(phoneNumber ? { number: phoneNumber } : {}),
+          ...(displayName ? { name: displayName } : {}),
+        });
       }
     }
 
@@ -232,7 +310,11 @@ export class DraftService implements DraftApprovalHandler {
 
     return {
       message,
+      displayMessage,
       mentions: mentions && mentions.length > 0 ? mentions : undefined,
+      resolvedMentions,
+      archivedMentions,
+      mentionWarnings: compiled.warnings,
       textStyles: textStyles && textStyles.length > 0 ? textStyles : undefined,
       quoteTimestamp: quoteTimestamp ?? null,
       quoteAuthor: resolvedQuoteAuthor,
@@ -260,6 +342,29 @@ export class DraftService implements DraftApprovalHandler {
     if (!approvalsChatId) return false;
 
     try {
+      let previewText = draft.body;
+      let mentionNames: string[] = [];
+      try {
+        const sendOpts = parseRichSendOptions(draft.send_options_json);
+        if (!sendOpts.poll) {
+          const compiledPreview = this.prepareRichSend(
+            chat.id,
+            draft.body,
+            draft.quote_timestamp,
+            draft.quote_author,
+            sendOpts
+          );
+          if (compiledPreview.displayMessage) {
+            previewText = compiledPreview.displayMessage;
+          }
+          mentionNames = compiledPreview.resolvedMentions.map(
+            (m) => `@${m.display_name}`
+          );
+        }
+      } catch {
+        // Fallback to raw draft body if mention lookup fails at preview time
+      }
+
       const attLine =
         attachments.length > 0
           ? `Attachments (${attachments.length}): ${attachments
@@ -271,7 +376,8 @@ export class DraftService implements DraftApprovalHandler {
           : null;
       const previewLines = [
         `${isUpdate ? "Updated Draft" : "Draft"} ${draft.id} -> ${chat.display_name}`,
-        ...(draft.body ? [`"${draft.body}"`] : ["(attachment-only message)"]),
+        ...(previewText ? [`"${previewText}"`] : ["(attachment-only message)"]),
+        ...(mentionNames.length > 0 ? [`Mentions: ${mentionNames.join(", ")}`] : []),
         ...(attLine ? [attLine] : []),
         ...(draft.reason ? [`Reason: ${draft.reason}`] : []),
         `React 👍 to send · ❌ to discard · reply with natural-language edits · or !send ${draft.id}`,
@@ -308,6 +414,8 @@ export class DraftService implements DraftApprovalHandler {
     attachments: AttachmentSummary[];
     chat: ChatRecord;
     notifiedApprovalsChat: boolean;
+    resolvedMentions?: ResolvedMention[];
+    mentionWarnings?: string[];
   }> {
     const chat = this.resolveChatOrThrow(opts.chatId);
     this.assertCanWrite(chat);
@@ -319,6 +427,16 @@ export class DraftService implements DraftApprovalHandler {
     if (!body.trim() && attRecords.length === 0 && !hasSticker && !hasPoll) {
       throw new Error("Draft requires either non-empty body text, attachment_ids, sticker, or poll");
     }
+
+    const compiledPreview = hasPoll
+      ? null
+      : this.prepareRichSend(
+          chat.id,
+          body,
+          opts.quoteTimestamp ?? null,
+          opts.quoteAuthor ?? null,
+          opts.sendOptions
+        );
 
     const draft = this.db.createDraft({
       chat_id: chat.id,
@@ -344,7 +462,18 @@ export class DraftService implements DraftApprovalHandler {
     const updated = this.db.getDraft(draft.id)!;
     const attachments = attRecords.map((a) => this.attachmentService.formatSummary(a));
     await this.notifyDraftUpdated(updated, chat, attachments);
-    return { draft: updated, attachments, chat, notifiedApprovalsChat };
+    return {
+      draft: updated,
+      attachments,
+      chat,
+      notifiedApprovalsChat,
+      ...(compiledPreview?.resolvedMentions.length
+        ? { resolvedMentions: compiledPreview.resolvedMentions }
+        : {}),
+      ...(compiledPreview?.mentionWarnings.length
+        ? { mentionWarnings: compiledPreview.mentionWarnings }
+        : {}),
+    };
   }
 
   async updateDraft(
@@ -362,6 +491,8 @@ export class DraftService implements DraftApprovalHandler {
     draft?: DraftRecord;
     attachments?: AttachmentSummary[];
     notifiedApprovalsChat?: boolean;
+    resolvedMentions?: ResolvedMention[];
+    mentionWarnings?: string[];
     error?: string;
   }> {
     if (this.sendingDrafts.has(draftId)) {
@@ -406,6 +537,21 @@ export class DraftService implements DraftApprovalHandler {
       };
     }
 
+    let compiledPreview: ReturnType<DraftService["prepareRichSend"]> | null = null;
+    if (!parsedNextOpts.poll) {
+      try {
+        compiledPreview = this.prepareRichSend(
+          existing.chat_id,
+          nextBody,
+          existing.quote_timestamp,
+          existing.quote_author,
+          parsedNextOpts
+        );
+      } catch (err) {
+        return { ok: false, error: (err as Error).message };
+      }
+    }
+
     const updated = this.db.updateDraft(draftId, {
       body: nextBody,
       attachments_json:
@@ -433,7 +579,18 @@ export class DraftService implements DraftApprovalHandler {
     if (chat) {
       await this.notifyDraftUpdated(finalDraft, chat, attachments);
     }
-    return { ok: true, draft: finalDraft, attachments, notifiedApprovalsChat };
+    return {
+      ok: true,
+      draft: finalDraft,
+      attachments,
+      notifiedApprovalsChat,
+      ...(compiledPreview?.resolvedMentions.length
+        ? { resolvedMentions: compiledPreview.resolvedMentions }
+        : {}),
+      ...(compiledPreview?.mentionWarnings.length
+        ? { mentionWarnings: compiledPreview.mentionWarnings }
+        : {}),
+    };
   }
 
   async updateDraftBody(
@@ -480,6 +637,8 @@ export class DraftService implements DraftApprovalHandler {
     draft?: DraftRecord;
     sentTimestamp?: number;
     attachmentCount?: number;
+    resolvedMentions?: ResolvedMention[];
+    mentionWarnings?: string[];
     error?: string;
   }> {
     if (this.sendingDrafts.has(draftId)) {
@@ -505,6 +664,7 @@ export class DraftService implements DraftApprovalHandler {
     try {
       let attSummaries: AttachmentSummary[] = [];
       let sentTimestamp: number;
+      let preparedForSend: ReturnType<DraftService["prepareRichSend"]> | null = null;
       try {
         this.assertCanWrite(chat);
         const attIds = this.parseAttachmentIds(existing.attachments_json);
@@ -523,7 +683,7 @@ export class DraftService implements DraftApprovalHandler {
           });
           sentTimestamp = res.timestamp;
         } else {
-          const prepared = this.prepareRichSend(
+          preparedForSend = this.prepareRichSend(
             chat.id,
             existing.body,
             existing.quote_timestamp,
@@ -532,23 +692,23 @@ export class DraftService implements DraftApprovalHandler {
           );
           const res = await this.signalClient.sendMessage({
             chatId: chat.id,
-            message: prepared.message,
+            message: preparedForSend.message,
             attachments: dataUris.length > 0 ? dataUris : undefined,
-            quoteTimestamp: prepared.quoteTimestamp,
-            quoteAuthor: prepared.quoteAuthor,
-            quoteMessage: prepared.quoteMessage,
-            mentions: prepared.mentions,
-            textStyles: prepared.textStyles,
-            voiceNote: prepared.voiceNote,
-            viewOnce: prepared.viewOnce,
-            noUrgent: prepared.noUrgent,
-            notifySelf: prepared.notifySelf,
-            previewUrl: prepared.previewUrl,
-            previewTitle: prepared.previewTitle,
-            previewDescription: prepared.previewDescription,
-            previewImage: prepared.previewImage,
-            sticker: prepared.sticker,
-            username: prepared.username,
+            quoteTimestamp: preparedForSend.quoteTimestamp,
+            quoteAuthor: preparedForSend.quoteAuthor,
+            quoteMessage: preparedForSend.quoteMessage,
+            mentions: preparedForSend.mentions,
+            textStyles: preparedForSend.textStyles,
+            voiceNote: preparedForSend.voiceNote,
+            viewOnce: preparedForSend.viewOnce,
+            noUrgent: preparedForSend.noUrgent,
+            notifySelf: preparedForSend.notifySelf,
+            previewUrl: preparedForSend.previewUrl,
+            previewTitle: preparedForSend.previewTitle,
+            previewDescription: preparedForSend.previewDescription,
+            previewImage: preparedForSend.previewImage,
+            sticker: preparedForSend.sticker,
+            username: preparedForSend.username,
           });
           sentTimestamp = res.timestamp;
         }
@@ -570,15 +730,17 @@ export class DraftService implements DraftApprovalHandler {
 
       try {
         const sendOpts = parseRichSendOptions(existing.send_options_json);
-        const prepared = sendOpts.poll
-          ? null
-          : this.prepareRichSend(
-              chat.id,
-              existing.body,
-              existing.quote_timestamp,
-              existing.quote_author,
-              sendOpts
-            );
+        const prepared =
+          preparedForSend ??
+          (sendOpts.poll
+            ? null
+            : this.prepareRichSend(
+                chat.id,
+                existing.body,
+                existing.quote_timestamp,
+                existing.quote_author,
+                sendOpts
+              ));
         const extras: Record<string, unknown> = {};
         if (sendOpts.poll) extras.poll_create = sendOpts.poll;
         if (prepared?.textStyles?.length) extras.text_styles = prepared.textStyles;
@@ -601,12 +763,12 @@ export class DraftService implements DraftApprovalHandler {
           sender_name: "Me (Hub)",
           is_from_self: true,
           is_hub_sent: true,
-          body: prepared ? prepared.message : existing.body,
+          body: prepared ? prepared.displayMessage : existing.body,
           quote_timestamp: existing.quote_timestamp,
           quote_author: prepared?.quoteAuthor ?? existing.quote_author,
           mentions_json:
-            prepared?.mentions && prepared.mentions.length > 0
-              ? JSON.stringify(prepared.mentions)
+            prepared && prepared.archivedMentions.length > 0
+              ? JSON.stringify(prepared.archivedMentions)
               : null,
           attachments_json:
             attSummaries.length > 0 ? JSON.stringify(attSummaries) : null,
@@ -623,6 +785,12 @@ export class DraftService implements DraftApprovalHandler {
         draft: sentDraft,
         sentTimestamp,
         attachmentCount: attSummaries.length,
+        ...(preparedForSend?.resolvedMentions.length
+          ? { resolvedMentions: preparedForSend.resolvedMentions }
+          : {}),
+        ...(preparedForSend?.mentionWarnings.length
+          ? { mentionWarnings: preparedForSend.mentionWarnings }
+          : {}),
       };
     } finally {
       this.sendingDrafts.delete(draftId);
@@ -645,6 +813,8 @@ export class DraftService implements DraftApprovalHandler {
         chat: ChatRecord;
         timestamp: number;
         attachmentCount: number;
+        resolvedMentions?: ResolvedMention[];
+        mentionWarnings?: string[];
       }
     | {
         mode: "draft_created";
@@ -653,6 +823,8 @@ export class DraftService implements DraftApprovalHandler {
         draft: DraftRecord;
         attachments: AttachmentSummary[];
         notifiedApprovalsChat: boolean;
+        resolvedMentions?: ResolvedMention[];
+        mentionWarnings?: string[];
       }
   > {
     const chat = this.resolveChatOrThrow(opts.chatId);
@@ -675,6 +847,8 @@ export class DraftService implements DraftApprovalHandler {
         draft: created.draft,
         attachments: created.attachments,
         notifiedApprovalsChat: created.notifiedApprovalsChat,
+        ...(created.resolvedMentions ? { resolvedMentions: created.resolvedMentions } : {}),
+        ...(created.mentionWarnings ? { mentionWarnings: created.mentionWarnings } : {}),
       };
     }
 
@@ -703,6 +877,8 @@ export class DraftService implements DraftApprovalHandler {
     chat: ChatRecord;
     timestamp: number;
     attachmentCount: number;
+    resolvedMentions?: ResolvedMention[];
+    mentionWarnings?: string[];
   }> {
     const body = opts.body ?? "";
     const attRecords = this.resolveAttachmentRecords(opts.attachmentIds);
@@ -717,7 +893,9 @@ export class DraftService implements DraftApprovalHandler {
     let timestamp: number;
     let archivedBody = body;
     let archivedQuoteAuthor = opts.quoteAuthor ?? null;
-    let archivedMentions: string[] | undefined;
+    let archivedMentions: StoredMentionObject[] = [];
+    let resolvedMentions: ResolvedMention[] = [];
+    let mentionWarnings: string[] = [];
     const extras: Record<string, unknown> = {};
 
     if (sendOpts.poll) {
@@ -759,9 +937,11 @@ export class DraftService implements DraftApprovalHandler {
         username: prepared.username,
       });
       timestamp = res.timestamp;
-      archivedBody = prepared.message;
+      archivedBody = prepared.displayMessage;
       archivedQuoteAuthor = prepared.quoteAuthor ?? null;
-      archivedMentions = prepared.mentions;
+      archivedMentions = prepared.archivedMentions;
+      resolvedMentions = prepared.resolvedMentions;
+      mentionWarnings = prepared.mentionWarnings;
       if (prepared.textStyles?.length) extras.text_styles = prepared.textStyles;
       if (sendOpts.voiceNote) extras.is_voice_note = true;
       if (sendOpts.viewOnce) extras.view_once = true;
@@ -789,7 +969,7 @@ export class DraftService implements DraftApprovalHandler {
       quote_timestamp: opts.quoteTimestamp ?? null,
       quote_author: archivedQuoteAuthor,
       mentions_json:
-        archivedMentions && archivedMentions.length > 0
+        archivedMentions.length > 0
           ? JSON.stringify(archivedMentions)
           : null,
       attachments_json:
@@ -804,6 +984,8 @@ export class DraftService implements DraftApprovalHandler {
       chat,
       timestamp,
       attachmentCount: attRecords.length,
+      ...(resolvedMentions.length > 0 ? { resolvedMentions } : {}),
+      ...(mentionWarnings.length > 0 ? { mentionWarnings } : {}),
     };
   }
 
@@ -811,11 +993,16 @@ export class DraftService implements DraftApprovalHandler {
     message?: string;
     attachmentIds?: string[];
     quoteTimestamp?: number | null;
+    mentions?: string[];
+    parseMentions?: boolean;
+    parseMarkdown?: boolean;
   }): Promise<{
     ok: boolean;
     chatId: string;
     timestamp: number;
     attachmentCount: number;
+    resolvedMentions?: ResolvedMention[];
+    mentionWarnings?: string[];
   }> {
     const approvalsChatId = this.db.getSetting("approvals_chat_id");
     if (!approvalsChatId) {
@@ -837,12 +1024,27 @@ export class DraftService implements DraftApprovalHandler {
       this.attachmentService.formatSummary(a)
     );
 
+    const prepared = this.prepareRichSend(
+      approvalsChatId,
+      body,
+      opts.quoteTimestamp ?? null,
+      opts.quoteTimestamp ? account : null,
+      {
+        mentions: opts.mentions,
+        parseMentions: opts.parseMentions,
+        parseMarkdown: opts.parseMarkdown ?? false,
+      }
+    );
+
     const sent = await this.signalClient.sendMessage({
       chatId: approvalsChatId,
-      message: body,
+      message: prepared.message,
       attachments: dataUris.length > 0 ? dataUris : undefined,
-      quoteTimestamp: opts.quoteTimestamp ?? null,
-      quoteAuthor: opts.quoteTimestamp ? account : null,
+      quoteTimestamp: prepared.quoteTimestamp,
+      quoteAuthor: prepared.quoteAuthor,
+      quoteMessage: prepared.quoteMessage,
+      mentions: prepared.mentions,
+      textStyles: prepared.textStyles,
     });
 
     if (!this.db.getChat(approvalsChatId)) {
@@ -867,9 +1069,13 @@ export class DraftService implements DraftApprovalHandler {
       sender_name: "Hub Agent",
       is_from_self: true,
       is_hub_sent: true,
-      body,
-      quote_timestamp: opts.quoteTimestamp ?? null,
-      quote_author: opts.quoteTimestamp ? account : null,
+      body: prepared.displayMessage,
+      quote_timestamp: prepared.quoteTimestamp ?? null,
+      quote_author: prepared.quoteAuthor ?? null,
+      mentions_json:
+        prepared.archivedMentions.length > 0
+          ? JSON.stringify(prepared.archivedMentions)
+          : null,
       attachments_json:
         attSummaries.length > 0 ? JSON.stringify(attSummaries) : null,
       raw_type: "hubSent",
@@ -880,6 +1086,12 @@ export class DraftService implements DraftApprovalHandler {
       chatId: approvalsChatId,
       timestamp: sent.timestamp,
       attachmentCount: attRecords.length,
+      ...(prepared.resolvedMentions.length > 0
+        ? { resolvedMentions: prepared.resolvedMentions }
+        : {}),
+      ...(prepared.mentionWarnings.length > 0
+        ? { mentionWarnings: prepared.mentionWarnings }
+        : {}),
     };
   }
 

@@ -282,7 +282,14 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
           mentions: {
             type: "array",
             items: { type: "string" },
-            description: "Optional @mentions in 'start:length:author' UTF-16 format.",
+            description:
+              "Optional @mentions: contact names, aliases, phone numbers, UUIDs, or UTF-16 'start:length:author'. Inline @Name and @[Full Name / phone / UUID] are also resolved automatically unless parse_mentions=false.",
+          },
+          parse_mentions: {
+            type: "boolean",
+            default: true,
+            description:
+              "Automatically resolve inline @Name and @[Full Name / phone / UUID] mentions into native Signal @mentions (default true).",
           },
           text_styles: {
             type: "array",
@@ -317,6 +324,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
             target_timestamp: z.number(),
             body: z.string().min(1),
             mentions: z.array(z.string().min(1)).optional(),
+            parse_mentions: z.boolean().optional().default(true),
             text_styles: z.array(z.string().min(1)).optional(),
             parse_markdown: z.boolean().optional().default(true),
             confirmed_by_user: z.boolean().optional().default(false),
@@ -336,6 +344,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
           null,
           {
             mentions: args.mentions,
+            parseMentions: args.parse_mentions,
             textStyles: args.text_styles,
             parseMarkdown: args.parse_markdown,
           }
@@ -350,19 +359,24 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
         const updated = ctx.db.updateMessageBodyAndExtras(
           chat.id,
           args.target_timestamp,
-          prepared.message,
+          prepared.displayMessage,
           {
             edit_timestamp: sent.timestamp,
             edited_by: auth.principal,
             ...(prepared.textStyles?.length ? { text_styles: prepared.textStyles } : {}),
-          }
+          },
+          prepared.archivedMentions.length > 0
+            ? JSON.stringify(prepared.archivedMentions)
+            : null
         );
         return slimPayload({
           ok: true,
           chat_id: chat.id,
           target_timestamp: args.target_timestamp,
           edit_timestamp: sent.timestamp,
-          body: prepared.message,
+          body: prepared.displayMessage,
+          resolved_mentions: prepared.resolvedMentions,
+          mention_warnings: prepared.mentionWarnings,
           updated_local_record: Boolean(updated),
         });
       },
@@ -886,7 +900,18 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
           scheduled_at: { type: "string", description: "ISO 8601 timestamp when the message should be sent (e.g. '2026-12-08T09:00:00Z')." },
           body: { type: "string", description: "Message text (supports Markdown formatting)." },
           attachment_ids: { type: "array", items: { type: "string" } },
-          mentions: { type: "array", items: { type: "string" } },
+          mentions: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "Optional @mentions: contact names, aliases, phone numbers, UUIDs, or UTF-16 'start:length:author'. Inline @Name and @[Full Name / phone / UUID] are also resolved automatically unless parse_mentions=false.",
+          },
+          parse_mentions: {
+            type: "boolean",
+            default: true,
+            description:
+              "Automatically resolve inline @Name and @[Full Name / phone / UUID] mentions into native Signal @mentions (default true).",
+          },
           parse_markdown: { type: "boolean", default: true },
           quote_timestamp: { type: "number" },
           quote_author: { type: "string" },
@@ -912,6 +937,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
             body: z.string().optional(),
             attachment_ids: z.array(z.string().min(1)).optional(),
             mentions: z.array(z.string().min(1)).optional(),
+            parse_mentions: z.boolean().optional().default(true),
             parse_markdown: z.boolean().optional().default(true),
             quote_timestamp: z.number().optional(),
             quote_author: z.string().optional(),
@@ -926,6 +952,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
             attachmentIds: args.attachment_ids,
             sendOptions: {
               mentions: args.mentions,
+              parseMentions: args.parse_mentions,
               parseMarkdown: args.parse_markdown,
             },
             quoteTimestamp: args.quote_timestamp,

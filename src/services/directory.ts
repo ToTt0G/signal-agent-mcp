@@ -8,6 +8,10 @@ import {
 } from "../db/database.js";
 import { SignalCliClient } from "../signal/client.js";
 import { AttachmentService, AttachmentSummary } from "./attachments.js";
+import { normalizePhoneForMatch, parseMentionString } from "./formatting.js";
+import { renderBodyWithMentions } from "./mentions.js";
+
+export { normalizePhoneForMatch };
 
 export interface FormattedContextNote {
   aliases: string[];
@@ -71,16 +75,6 @@ function parseJsonSafe<T>(json: string | null | undefined, fallback: T): T {
   } catch {
     return fallback;
   }
-}
-
-export function normalizePhoneForMatch(input: string): string | null {
-  const trimmed = input.trim();
-  if (!trimmed) return null;
-  const digitsAndPlus = trimmed.replace(/[\s().-]/g, "");
-  if (/^\+?[0-9]{7,15}$/.test(digitsAndPlus)) {
-    return digitsAndPlus.startsWith("+") ? digitsAndPlus : `+${digitsAndPlus}`;
-  }
-  return null;
 }
 
 export class DirectoryService {
@@ -562,6 +556,18 @@ export class DirectoryService {
 
     const rawMentions = parseJsonSafe<unknown[]>(msg.mentions_json, []);
     const resolvedMentions = rawMentions.map((m) => {
+      if (typeof m === "string") {
+        const parsed = parseMentionString(m);
+        if (!parsed) return m;
+        const mc = this.db.findContactByPhoneOrUuid(parsed.author);
+        return {
+          start: parsed.start,
+          length: parsed.length,
+          uuid: mc?.uuid ?? null,
+          phone_number: mc?.phone_number ?? (parsed.author.startsWith("+") ? parsed.author : null),
+          display_name: mc?.display_name ?? parsed.author,
+        };
+      }
       if (!m || typeof m !== "object") return m;
       const obj = m as Record<string, unknown>;
       const uuid = typeof obj.uuid === "string" ? obj.uuid : null;
@@ -577,6 +583,16 @@ export class DirectoryService {
       };
     });
 
+    const renderedBody = renderBodyWithMentions(
+      msg.body,
+      resolvedMentions as Array<{
+        start?: unknown;
+        length?: unknown;
+        display_name?: unknown;
+        name?: unknown;
+      }>
+    );
+
     const isSelf = Boolean(msg.is_from_self || msg.is_hub_sent);
     const resolvedSenderName = isSelf
       ? msg.sender_name
@@ -589,6 +605,7 @@ export class DirectoryService {
 
     return {
       ...msg,
+      body: renderedBody,
       signal_timestamp_iso: new Date(msg.signal_timestamp).toISOString(),
       sender_display_name: resolvedSenderName,
       sender_phone: senderContact?.phone_number ?? null,

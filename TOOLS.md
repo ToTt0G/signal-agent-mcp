@@ -37,15 +37,15 @@ Setting `MCP_READONLY=true` restricts `tools/list` and `tools/call` strictly to 
 
 | Tool | Scope | Mode | Profile | Purpose |
 | --- | --- | --- | --- | --- |
-| `send_message` | `signal:write` | Policy-gated | `core` | Rich send (Markdown `textStyle`, UTF-16 `@mentions`, auto quotes, `voice_note`, `view_once`, link preview, username); stages draft on `draft_only` |
-| `create_draft` | `signal:draft` | Queues draft | `core` | Create an editable pending draft with optional rich styles, `@mentions`, and attachments |
+| `send_message` | `signal:write` | Policy-gated | `core` | Rich send (Markdown `textStyle`, inline `@Name` / `@[target]` or `mentions` array, `parse_mentions`, auto quotes, `voice_note`, `view_once`, link preview, username); stages draft on `draft_only` |
+| `create_draft` | `signal:draft` | Queues draft | `core` | Create an editable pending draft with optional rich styles, inline/explicit `@mentions`, and attachments |
 | `update_draft` | `signal:draft` | Updates draft | `core` | Edit draft text, attachments, or rich send options |
 | `discard_draft` | `signal:draft` | Discards draft | `core` | Discard a pending draft |
 | `send_draft` | `signal:write` | Sends draft | `core` | Transmit a pending draft (`confirmed_by_user: true`) |
 | `list_drafts` | `signal:read` | Read-only | `core` | List drafts filtered by status or chat |
-| `edit_message` | `signal:write` | Policy-gated | `core` | Edit a previously sent Signal message and update SQLite/FTS5 |
+| `edit_message` | `signal:write` | Policy-gated | `core` | Edit a previously sent Signal message (with optional Markdown & `@mentions`) and update SQLite/FTS5 |
 | `delete_message` | `signal:write` | Policy-gated | `core` | Remote-delete a sent message (`remote_deleted=true` in audit metadata) |
-| `reply_in_approvals_chat` | `signal:write` | Approvals chat | `core` | Reply directly (with optional files or quote-reply) in the Agent Approvals group |
+| `reply_in_approvals_chat` | `signal:write` | Approvals chat | `core` | Reply directly (supporting `@mentions`, optional Markdown, files, or quote-reply) in the Agent Approvals group |
 | `post_approvals_guide` | `signal:write` | Approvals chat | `full` | Send and pin the Agent Approvals usage guide |
 | `send_reaction` | `signal:write` | Policy-gated | `core` | Add or remove an emoji reaction |
 | `pin_message` | `signal:write` | Policy-gated | `full` | Pin a message in a DM or group |

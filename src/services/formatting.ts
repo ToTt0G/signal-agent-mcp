@@ -194,6 +194,20 @@ export function parseMarkdownToSignalStyles(
 }
 
 /**
+ * Normalizes a phone number string for matching by stripping formatting characters
+ * and ensuring a leading "+". Returns null when the input is not a valid 7-15 digit number.
+ */
+export function normalizePhoneForMatch(input: string): string | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  const digitsAndPlus = trimmed.replace(/[\s().-]/g, "");
+  if (/^\+?[0-9]{7,15}$/.test(digitsAndPlus)) {
+    return digitsAndPlus.startsWith("+") ? digitsAndPlus : `+${digitsAndPlus}`;
+  }
+  return null;
+}
+
+/**
  * Recursively omits null, undefined, empty string, empty array, and empty object fields
  * while preserving false, 0, and any keys listed in preserveKeys.
  */

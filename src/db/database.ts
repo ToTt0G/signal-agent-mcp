@@ -669,7 +669,8 @@ export class HubDatabase {
     chatId: string,
     signalTimestamp: number,
     newBody: string,
-    extrasPatch?: Record<string, unknown>
+    extrasPatch?: Record<string, unknown>,
+    mentionsJson?: string | null
   ): MessageRecord | null {
     const existing = this.findMessageByTimestamp(chatId, signalTimestamp);
     if (!existing) return null;
@@ -689,9 +690,15 @@ export class HubDatabase {
       edit_history: history,
       ...(extrasPatch ?? {}),
     };
-    this.db
-      .prepare("UPDATE messages SET body = ?, extras_json = ? WHERE id = ?")
-      .run(newBody, JSON.stringify(merged), existing.id);
+    if (mentionsJson !== undefined) {
+      this.db
+        .prepare("UPDATE messages SET body = ?, extras_json = ?, mentions_json = ? WHERE id = ?")
+        .run(newBody, JSON.stringify(merged), mentionsJson, existing.id);
+    } else {
+      this.db
+        .prepare("UPDATE messages SET body = ?, extras_json = ? WHERE id = ?")
+        .run(newBody, JSON.stringify(merged), existing.id);
+    }
     return this.getMessage(existing.id);
   }
 

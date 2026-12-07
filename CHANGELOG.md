@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.2
+
+- **Natural Signal `@Mentions`**: Agents can now mention people directly inline with `@Name` (matched against group members or DM partners), explicit `@[Full Name / phone / UUID / alias]`, or simple `mentions: ["Name"]` entries across `send_message`, `create_draft`, `update_draft`, `edit_message`, `schedule_message`, and `reply_in_approvals_chat` (with `parse_mentions` enabled by default).
+- **Canonical Wire Encoding & Readable History**: Compiles mentions to Signal's `\uFFFC` (`length: 1`) UTF-16 protocol with Markdown offset preservation, displays readable `@Display Name` previews and a `Mentions:` summary in Approvals chat cards, archives human-readable `@Display Name` text alongside structured `mentions_json`, and renders `\uFFFC` placeholders in incoming Signal messages into `@Display Name` when read via MCP.
+
 ## v1.0.1
 
 - **Scalable Files Library & Staged Inbox Rail**: Reworked file management for libraries with hundreds or thousands of attachments. The Inbox Drafts sidebar now stays compact with up to 5 prioritized staged/recent uploads and a summary link into the full-canvas **Files** library, featuring server-side pagination, search (filename, caption, MIME type, ID, chat), source/type/chat/sort filters, month-grouped contact-sheet **Grid** and **List** views, multi-select **bulk delete**, and a one-click **Browse…** draft attachment workflow.

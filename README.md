@@ -175,7 +175,7 @@ Use `https://your-domain/mcp` (or add `?profile=core` to load the focused 26-too
 
 ## Key Capabilities & Reference
 
-- **71 MCP Tools · 5 Prompts · 5 Resources · 4 MCP Events**: Covers rich messaging (Markdown→`textStyle` + UTF-16 `@mentions`, `voice_note`, `view_once`, link previews, edits, deletes, pins, typing, receipts), polls, scheduled messages, group & contact administration, identity safety numbers, devices, stickers, attachments, webhooks, FTS5 BM25 search, and thread/timeline traversal. See **[`TOOLS.md`](./TOOLS.md)** for the full catalog.
+- **71 MCP Tools · 5 Prompts · 5 Resources · 4 MCP Events**: Covers rich messaging (Markdown→`textStyle`, natural inline `@Name` / `@[Full Name / phone / UUID]` & `mentions`, `voice_note`, `view_once`, link previews, edits, deletes, pins, typing, receipts), polls, scheduled messages, group & contact administration, identity safety numbers, devices, stickers, attachments, webhooks, FTS5 BM25 search, and thread/timeline traversal. See **[`TOOLS.md`](./TOOLS.md)** for the full catalog.
 - **Android Signal ZIP & History Import**: Open Signal Android **Settings → Chats → Export chat history** (with media), zip the folder (`main.jsonl` + `files/`), and upload up to **4 GiB** via **Settings → Import message history** (also supports CSV and `signal-export` JSON).
 - **Security & Privacy**: Default-deny `ignored` chats never touch disk or MCP; `signal-cli` stays isolated on `signal-internal`; OAuth 2.1 enforces PKCE `S256` and granular scopes (`signal:read`, `signal:draft`, `signal:write`, `signal:admin`); optional `MCP_READONLY=true` locks all writes globally; SSRF guards block private-network fetches unless `ALLOW_UNSAFE_LOCAL_WEBHOOKS=true`.
 
