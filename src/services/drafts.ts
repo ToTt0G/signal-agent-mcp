@@ -380,7 +380,7 @@ export class DraftService implements DraftApprovalHandler {
         ...(mentionNames.length > 0 ? [`Mentions: ${mentionNames.join(", ")}`] : []),
         ...(attLine ? [attLine] : []),
         ...(draft.reason ? [`Reason: ${draft.reason}`] : []),
-        `React 👍 to send · ❌ to discard · reply with natural-language edits · or !send ${draft.id}`,
+        `React 👍 to send · ❌ to discard`,
       ];
       const dataUris = attachments.map((a) =>
         this.attachmentService.toSignalDataUri(a)
