@@ -1,0 +1,48 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Hero</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  html, body { width: 800px; height: 400px; background: transparent; overflow: hidden; }
+  .card { position: absolute; inset: 0; border-radius: 22px; overflow: hidden; background: var(--bg); border: 1px solid var(--line); }
+  .dark .card { background: #10152A; border-color: #222A47; }
+  .copy { position: absolute; left: 44px; top: 0; bottom: 0; width: 380px; display: flex; flex-direction: column; justify-content: center; }
+  .brand { font-size: 16px; color: var(--ink); }
+  h1 { margin: 26px 0 0; font-size: 39px; }
+  h1 span { display: block; }
+  h1 .b { color: var(--accent); }
+  .sub { margin: 16px 0 0; font-size: 15px; line-height: 1.5; color: var(--ink-2); max-width: 340px; }
+  .clients { margin-top: 18px; font-size: 12.5px; font-weight: 550; color: var(--ink-3); letter-spacing: 0.01em; }
+  .dash { position: absolute; left: 446px; top: 44px; width: 330px; height: 420px; }
+  .dash .window { border-radius: 12px; height: 100%; }
+  .dash .window img { width: 760px; max-width: none; margin-left: -140px; }
+  .ph { position: absolute; left: 594px; top: 70px; }
+  .ph .thread { justify-content: flex-start; padding-top: 14px; gap: 22px; }
+  .ph .msg { font-size: 10.6px; line-height: 1.36; padding: 7px 10px; max-width: 92%; border-radius: 13px; border-bottom-right-radius: 4px; }
+  .ph .chat-head { padding: 2px 12px 9px; }
+  .ph .chat-head .t { font-size: 13px; }
+  .ph .chat-head .s { font-size: 10px; }
+  .ph .react-badge { height: 22px; font-size: 12px; bottom: -13px; left: 8px; }
+</style></head>
+<body>
+<div class="card">
+  <div class="copy">
+    <div class="brand" id="brand"></div>
+    <h1 class="display"><span>Give your AI agent Signal.</span><span class="b">Keep the send button.</span></h1>
+    <p class="sub">A self-hosted MCP server for Signal. Every chat starts ignored, and drafts wait for your 👍 on your phone.</p>
+    <div class="clients">ChatGPT Dots · Claude Code · Grok Bot · Gemini · Cursor · Codex</div>
+  </div>
+  <div class="dash"><div class="window"><img id="shot" alt=""></div></div>
+  <div class="ph" id="ph"></div>
+</div>
+<script src="shared.js"></script>
+<script>
+  document.getElementById("brand").innerHTML = markSvg(28, THEME === "dark" ? "#3A55D6" : "#3355E8") + "<span>Signal Agent Hub</span>";
+  document.getElementById("shot").src = `../screenshot-inbox-${THEME}.png`;
+  document.getElementById("ph").innerHTML = phone({
+    w: 190, h: 352, title: "Agent Approvals", sub: "Private group · you",
+    av: avatar("Agent Approvals", "#A35B06", true, 28), composer: false,
+    thread: `<div class="msg out">${previewHtml(DEMO, { compact: true })}<span class="react-badge">👍</span></div>
+             <div class="msg out">Sent draft ${DEMO.draftId} to ${DEMO.chat}.</div>`,
+  });
+</script>
+</body></html>

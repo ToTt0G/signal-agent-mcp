@@ -1,0 +1,71 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Privacy gate</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  html, body { width: 800px; height: 450px; background: transparent; overflow: hidden; }
+  .card { position: absolute; inset: 0; border-radius: 20px; overflow: hidden; background: #10152A; border: 1px solid #222A47; }
+  h1 { position: absolute; left: 40px; top: 34px; margin: 0; font-size: 30px; }
+  h1 .b { color: var(--accent); }
+  .sub { position: absolute; left: 40px; top: 74px; margin: 0; font-size: 14px; color: var(--ink-2); }
+  .colh { position: absolute; top: 122px; font-size: 11px; font-weight: 650; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-3); }
+  .rows { position: absolute; top: 144px; left: 0; right: 0; }
+  .row { position: absolute; left: 0; right: 0; height: 44px; }
+  .chat { position: absolute; left: 40px; width: 300px; height: 38px; top: 3px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 8px; border-radius: 11px; background: var(--panel); border: 1px solid var(--line); }
+  .chat .nm { flex: 1; font-size: 14px; font-weight: 600; }
+  .chat .policy { height: 26px; font-size: 12.5px; border-radius: 7px; background: var(--panel-2); }
+  .row.off .chat .nm { color: var(--ink-2); }
+  .gets { position: absolute; left: 468px; top: 3px; height: 38px; display: flex; align-items: center; gap: 6px; }
+  .cap { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border-radius: 8px; font-size: 13px; font-weight: 650; background: var(--accent-soft); color: var(--accent-strong); border: 1px solid var(--accent-line); }
+  .cap.send { background: var(--ok-soft); color: var(--ok); border-color: rgba(79,209,165,.4); }
+  .cap.draft { background: var(--warn-soft); color: var(--warn); border-color: rgba(242,180,90,.4); }
+  .nothing { font-size: 13px; color: var(--ink-3); font-style: italic; }
+  svg.wires { position: absolute; left: 0; top: 0; overflow: visible; }
+  .gate { position: absolute; left: 392px; top: 136px; width: 16px; height: 280px; border-radius: 8px; background: #1E2540; border: 1px solid var(--line-2); }
+  .gate-label { position: absolute; left: 400px; top: 119px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 650; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
+</style></head>
+<body>
+<div class="card">
+  <h1 class="display">Nothing reaches your agent <span class="b">until you say so.</span></h1>
+  <p class="sub">Every Signal chat starts <b>ignored</b>: its messages are never stored or readable. You open the gate chat by chat.</p>
+  <div class="colh" style="left:40px">Your Signal chats</div>
+  <div class="colh" style="left:468px">What the agent can do</div>
+  <div class="gate-label"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Policy</div>
+  <svg class="wires" id="wires" width="800" height="450"></svg>
+  <div class="gate"></div>
+  <div class="rows" id="rows"></div>
+</div>
+<script src="shared.js"></script>
+<script>
+  const rows = [
+    ["Riley Brooks", "ignored", AVATAR_COLORS[3], false],
+    ["Operations", "draft_only", AVATAR_COLORS[1], true],
+    ["Book club", "ignored", AVATAR_COLORS[1], true],
+    ["Morgan Chen", "read_only", AVATAR_COLORS[2], false],
+    ["Weekend plans", "auto_send", AVATAR_COLORS[3], true],
+    ["Priya Nair", "ignored", AVATAR_COLORS[4], false],
+  ];
+  const caps = {
+    ignored: `<span class="nothing">Nothing: messages not stored or readable</span>`,
+    read_only: `<span class="cap">Read</span>`,
+    draft_only: `<span class="cap">Read</span><span class="cap draft">Draft → you approve 👍</span>`,
+    auto_send: `<span class="cap">Read</span><span class="cap send">Send</span>`,
+  };
+  let html = "", wires = "";
+  rows.forEach(([name, pol, color, group], i) => {
+    const off = pol === "ignored";
+    const y = 144 + i * 46;
+    html += `<div class="row${off ? " off" : ""}" style="top:${i * 46}px">
+      <div class="chat">${avatar(name, color, group, 26)}<span class="nm">${name}</span>${policyChip(pol)}</div>
+      <div class="gets">${caps[pol]}</div></div>`;
+    const cy = y + 22;
+    if (off) {
+      wires += `<path d="M340 ${cy} H382" stroke="#343D5A" stroke-width="2" stroke-dasharray="3 4"/>
+        <g transform="translate(386 ${cy})"><circle r="7.5" fill="#10152A" stroke="#FF7D95" stroke-width="1.8"/><path d="M-4.2 4.2 L4.2 -4.2" stroke="#FF7D95" stroke-width="1.8" stroke-linecap="round"/></g>`;
+    } else {
+      wires += `<path d="M340 ${cy} H462" stroke="#7D94FF" stroke-width="2"/><circle cx="462" cy="${cy}" r="3" fill="#7D94FF"/>`;
+    }
+  });
+  document.getElementById("rows").innerHTML = html;
+  document.getElementById("wires").innerHTML = wires;
+</script>
+</body></html>

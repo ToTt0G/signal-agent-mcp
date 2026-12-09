@@ -1,0 +1,188 @@
+<!doctype html>
+<!-- Stylized illustration of the draft-approval flow. render.mjs calls setT(t) per frame. -->
+<html><head><meta charset="utf-8"><title>Approval flow</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  html, body { width: 1200px; height: 675px; overflow: hidden; background: #0E1221; }
+  .steps { position: absolute; top: 34px; left: 0; right: 0; height: 40px; }
+  .step { position: absolute; top: 0; display: flex; align-items: center; gap: 11px; font-size: 21px; font-weight: 650; letter-spacing: -0.01em; color: var(--ink-3); white-space: nowrap; }
+  .step .n { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid var(--line-2); font-size: 15px; font-weight: 700; color: var(--ink-3); }
+  .step.on { color: var(--ink); }
+  .step.on .n { background: var(--accent); border-color: var(--accent); color: #0E1221; }
+
+  /* Column 1: generic agent chat window */
+  .agent { position: absolute; left: 44px; top: 100px; width: 410px; height: 540px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
+  .agent .hd { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .agent .hd .bot { width: 30px; height: 30px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--line-2); display: grid; place-items: center; color: var(--ink-2); }
+  .agent .hd .t { font-weight: 650; font-size: 15px; }
+  .agent .hd .conn { margin-left: auto; }
+  .agent .body { flex: 1; padding: 18px 16px; display: flex; flex-direction: column; gap: 14px; }
+  .u { align-self: flex-end; max-width: 92%; padding: 10px 14px; border-radius: 16px 16px 5px 16px; background: #232A40; font-size: 16px; line-height: 1.4; }
+  .tool { border: 1px solid var(--line); background: #10152A; border-radius: 12px; padding: 11px 13px; font-family: var(--mono); font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+  .tool .fn { color: var(--accent-strong); font-weight: 700; }
+  .tool .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line-2); font-family: var(--font); font-size: 13px; }
+  .a { font-size: 16px; line-height: 1.45; color: var(--ink); }
+  .evt { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+  .evt code { font-family: var(--mono); font-size: 12px; color: var(--ink); }
+  .agent .inp { margin: 0 14px 14px; height: 46px; border-radius: 12px; border: 1px solid var(--line-2); background: var(--panel-2); display: flex; align-items: center; padding: 0 14px; font-size: 15px; color: var(--ink); }
+  .agent .inp .ph { color: var(--ink-3); }
+  .caret { display: inline-block; width: 1.5px; height: 18px; background: var(--accent); margin-left: 1px; vertical-align: -3px; }
+  .dots { display: inline-flex; gap: 5px; } .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+
+  /* Phones */
+  .p2 { position: absolute; left: 512px; top: 94px; }
+  .p3 { position: absolute; left: 870px; top: 94px; }
+  .phone .thread { gap: 10px; }
+  .p2 .thread { justify-content: flex-start; padding-top: 58px; gap: 26px; }
+  .phone .msg { font-size: 14.5px; max-width: 88%; }
+  .phone .msg .who { font-size: 12px; }
+  .msg.out .meta { opacity: 0.75; }
+
+  .wire { position: absolute; height: 2px; background: repeating-linear-gradient(90deg, #343D5A 0 6px, transparent 6px 11px); }
+  .pulse { position: absolute; width: 12px; height: 12px; margin: -5px 0 0 -6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 5px rgba(125,148,255,.18); }
+
+  .bar { position: absolute; display: flex; gap: 4px; padding: 6px 9px; border-radius: 22px; background: #232A40; border: 1px solid var(--line-2); box-shadow: 0 10px 30px rgba(0,0,0,.5); font-size: 21px; transform-origin: 30% 100%; }
+  .bar span { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; }
+  .bar span.hit { background: rgba(125,148,255,.28); }
+  .finger { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(233,236,245,.30); border: 2px solid rgba(233,236,245,.75); }
+  .ring { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 2px solid rgba(233,236,245,.8); }
+</style></head>
+<body>
+<div class="steps">
+  <div class="step" id="s1" style="left:44px"><span class="n">1</span>Ask your agent</div>
+  <div class="step" id="s2" style="left:512px"><span class="n">2</span>Approve on your phone</div>
+  <div class="step" id="s3" style="left:870px"><span class="n">3</span>Sent to the chat</div>
+</div>
+
+<div class="wire" style="left:458px; top:368px; width:50px"></div>
+<div class="wire" style="left:806px; top:368px; width:60px"></div>
+<div class="pulse" id="pulse"></div>
+
+<div class="agent">
+  <div class="hd">
+    <span class="bot"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01"/></svg></span>
+    <span class="t">Your AI agent</span>
+    <span class="conn pill mute"><span style="width:7px;height:7px;border-radius:50%;background:var(--ok)"></span>signal MCP</span>
+  </div>
+  <div class="body">
+    <div class="u" id="u">Reply to Ops confirming Thursday 2:30</div>
+    <div id="think" class="dots"><i></i><i></i><i></i></div>
+    <div class="tool" id="tool">
+      <div><span class="fn">create_draft</span>({ chat: "Operations",</div>
+      <div>&nbsp;&nbsp;body: "Confirmed: Thursday at 2:30…" })</div>
+      <div class="row"><span>Draft <b class="mono" style="font-size:12px;color:var(--ink)">drf_3f9a2c1e</b></span><span id="st"></span></div>
+    </div>
+    <div class="a" id="a">Drafted. It's waiting for your 👍 in the Agent Approvals chat.</div>
+    <div class="evt" id="evt"><span class="pill ok">event</span><code>signal.draft.updated</code><span>status: sent</span></div>
+  </div>
+  <div class="inp" id="inp"></div>
+</div>
+
+<div class="p2" id="p2"></div>
+<div class="p3" id="p3"></div>
+<div class="bar" id="bar"><span>❤️</span><span id="thumb">👍</span><span>👎</span><span>😂</span><span>😮</span><span>😢</span></div>
+<div class="ring" id="ring"></div>
+<div class="finger" id="finger"></div>
+
+<script src="shared.js"></script>
+<script>
+  document.getElementById("p2").innerHTML = phone({
+    w: 290, h: 552, title: "Agent Approvals", sub: "Private group · you",
+    av: avatar("Agent Approvals", AVATAR_COLORS[3], true, 32),
+    thread: `<div class="msg out" id="card">${previewHtml()}<span class="react-badge" id="badge">👍</span></div>
+             <div class="msg out" id="ack">Sent draft ${DEMO.draftId} to ${DEMO.chat}.</div>`,
+  });
+  document.getElementById("p3").innerHTML = phone({
+    w: 290, h: 552, title: "Operations", sub: "12 members",
+    av: avatar("Operations", AVATAR_COLORS[1], true, 32),
+    thread: `<div class="msg in"><span class="who" style="color:#7D94FF">Jordan Lee</span>Can everyone make the rollout review Thursday at 2:30?</div>
+             <div class="msg in"><span class="who" style="color:#4FD1A5">Avery Patel</span>Works for me. Need a yes from you too!</div>
+             <div class="msg out" id="final">${DEMO.body}<span class="meta">Delivered ✓✓</span></div>`,
+  });
+
+  window.DURATION = 13.6;
+  window.POSTER_T = 12.4;
+  const $ = (id) => document.getElementById(id);
+  const clamp = (x) => Math.max(0, Math.min(1, x));
+  const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const p = (t, a, b) => ease(clamp((t - a) / (b - a)));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  function show(el, k, dy = 10) {
+    el.style.opacity = k;
+    el.style.transform = `translateY(${(1 - k) * dy}px)`;
+  }
+  function center(el) {
+    const r = el.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  }
+  const PROMPT = "Reply to Ops confirming Thursday 2:30";
+
+  window.setT = (t) => {
+    const out = 1 - p(t, 13.05, 13.5); // fade dynamic content back to the opening state
+
+    // Step highlight
+    const step = t < 4.3 || t > 13.2 ? 1 : t < 9.6 ? 2 : 3;
+    ["s1", "s2", "s3"].forEach((id, i) => $(id).classList.toggle("on", i + 1 === step));
+
+    // 1. typing in the agent input
+    const typed = Math.round(PROMPT.length * clamp((t - 0.5) / 1.4));
+    $("inp").innerHTML = t < 2.0 && typed > 0
+      ? `${PROMPT.slice(0, typed)}<span class="caret"></span>`
+      : `<span class="ph">Message your agent…</span>`;
+    show($("u"), p(t, 2.0, 2.3) * out);
+    const thinking = t > 2.4 && t < 3.0;
+    $("think").style.display = thinking ? "inline-flex" : "none";
+    [...$("think").children].forEach((d, i) => (d.style.opacity = 0.35 + 0.65 * Math.max(0, Math.sin((t * 6 - i) * 1.2))));
+    show($("tool"), p(t, 3.0, 3.3) * out);
+    const sent = t > 9.1;
+    $("st").innerHTML = t < 3.6 ? `<span class="dots"><i></i><i></i><i></i></span>`
+      : sent ? `<span class="pill ok">sent</span>` : `<span class="pill warn">pending approval</span>`;
+    show($("a"), p(t, 3.8, 4.1) * out);
+    show($("evt"), p(t, 9.2, 9.5) * out);
+
+    // Pulses between columns
+    const pulse = $("pulse");
+    if (t > 4.0 && t < 4.75) { const k = p(t, 4.0, 4.75); pulse.style.left = lerp(458, 512, k) + "px"; pulse.style.top = "369px"; pulse.style.opacity = 1; }
+    else if (t > 9.2 && t < 9.95) { const k = p(t, 9.2, 9.95); pulse.style.left = lerp(806, 870, k) + "px"; pulse.style.top = "369px"; pulse.style.opacity = 1; }
+    else pulse.style.opacity = 0;
+
+    // 2. preview card lands in Agent Approvals
+    show($("card"), p(t, 4.7, 5.1) * out, 16);
+    const badgeK = p(t, 8.75, 8.95) * out;
+    $("badge").style.opacity = badgeK;
+    $("badge").style.transform = `scale(${0.6 + 0.4 * badgeK})`;
+    show($("ack"), p(t, 9.05, 9.35) * out);
+
+    // Finger, long-press and reaction bar
+    const [cx, cy] = center($("card"));
+    const card = $("card").getBoundingClientRect();
+    const bar = $("bar");
+    bar.style.left = card.left - 4 + "px";
+    bar.style.top = card.top - 54 + "px";
+    const barK = p(t, 7.95, 8.15) * (1 - p(t, 8.75, 8.9));
+    bar.style.opacity = barK;
+    bar.style.transform = `scale(${0.85 + 0.15 * barK})`;
+    const [tx, ty] = center($("thumb"));
+    $("thumb").classList.toggle("hit", t > 8.5 && t < 8.85);
+    let fx, fy;
+    const start = [cx + 70, cy + 150];
+    if (t < 7.6) { const k = p(t, 7.1, 7.6); fx = lerp(start[0], cx, k); fy = lerp(start[1], cy + 20, k); }
+    else if (t < 8.15) { fx = cx; fy = cy + 20; }
+    else { const k = p(t, 8.15, 8.55); fx = lerp(cx, tx, k); fy = lerp(cy + 20, ty, k); }
+    const fingerK = p(t, 7.1, 7.35) * (1 - p(t, 8.95, 9.25));
+    const f = $("finger");
+    f.style.left = fx + "px"; f.style.top = fy + "px"; f.style.opacity = fingerK;
+    const pressing = (t > 7.6 && t < 8.15) || (t > 8.55 && t < 8.8);
+    f.style.transform = `scale(${pressing ? 0.86 : 1})`;
+    // long-press ring grows while holding, tap ring on 👍
+    const ring = $("ring");
+    if (t > 7.6 && t < 8.15) { const k = p(t, 7.6, 8.15); ring.style.left = fx + "px"; ring.style.top = fy + "px"; ring.style.opacity = 0.9 * (1 - k * 0.6); ring.style.transform = `scale(${1 + k * 0.8})`; }
+    else if (t > 8.55 && t < 9.0) { const k = p(t, 8.55, 9.0); ring.style.left = tx + "px"; ring.style.top = ty + "px"; ring.style.opacity = 0.9 * (1 - k); ring.style.transform = `scale(${1 + k})`; }
+    else ring.style.opacity = 0;
+
+    // 3. message appears in Operations
+    show($("final"), p(t, 9.95, 10.35) * out, 16);
+  };
+  setT(0);
+</script>
+</body></html>

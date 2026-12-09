@@ -1,0 +1,92 @@
+<!doctype html>
+<!-- Stylized illustration: Signal message -> MCP Event -> agent wakes. render.mjs calls setT(t). -->
+<html><head><meta charset="utf-8"><title>Event wake</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  html, body { width: 960px; height: 540px; overflow: hidden; background: #0E1221; }
+  .step { position: absolute; top: 26px; display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 650; color: var(--ink-3); white-space: nowrap; }
+  .step .n { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; border: 1.5px solid var(--line-2); font-size: 14px; font-weight: 700; }
+  .step.on { color: var(--ink); } .step.on .n { background: var(--accent); border-color: var(--accent); color: #0E1221; }
+  .p1 { position: absolute; left: 36px; top: 78px; }
+  .phone .msg { font-size: 14px; max-width: 90%; }
+  .hub { position: absolute; left: 334px; top: 150px; width: 262px; padding: 18px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
+  .hub .brand { font-size: 15px; }
+  .hub .lbl { margin-top: 16px; font-size: 11px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); }
+  .ev { margin-top: 8px; display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line); background: #10152A; font-family: var(--mono); font-size: 11.8px; color: var(--ink-2); }
+  .ev .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); flex: none; }
+  .ev.fire { border-color: var(--accent-line); color: var(--ink); background: rgba(125,148,255,.10); }
+  .ev.fire .dot { background: var(--accent); }
+  .agent { position: absolute; left: 630px; top: 78px; width: 296px; height: 432px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
+  .agent .hd { display: flex; align-items: center; gap: 9px; padding: 13px 15px; border-bottom: 1px solid var(--line); font-weight: 650; font-size: 15px; }
+  .agent .hd .st { margin-left: auto; }
+  .agent .body { flex: 1; padding: 16px 15px; display: flex; flex-direction: column; gap: 12px; }
+  .wake { font-size: 13px; color: var(--ink-2); display: flex; align-items: center; gap: 7px; }
+  .wake code { font-family: var(--mono); font-size: 12px; color: var(--ink); }
+  .tool { border: 1px solid var(--line); background: #10152A; border-radius: 10px; padding: 9px 9px; font-family: var(--mono); font-size: 11px; white-space: nowrap; color: var(--ink-2); }
+  .tool b { color: var(--accent-strong); }
+  .a { font-size: 15px; line-height: 1.45; }
+  .dots { display: inline-flex; gap: 5px; } .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3); }
+  .wire { position: absolute; height: 2px; background: repeating-linear-gradient(90deg, #343D5A 0 6px, transparent 6px 11px); }
+  .pulse { position: absolute; width: 12px; height: 12px; margin: -5px 0 0 -6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 5px rgba(125,148,255,.18); }
+</style></head>
+<body>
+<div class="step" id="s1" style="left:36px"><span class="n">1</span>Message arrives</div>
+<div class="step" id="s2" style="left:340px"><span class="n">2</span>Event fires</div>
+<div class="step" id="s3" style="left:630px"><span class="n">3</span>Agent wakes</div>
+<div class="wire" style="left:290px; top:290px; width:44px"></div>
+<div class="wire" style="left:596px; top:290px; width:34px"></div>
+<div class="pulse" id="pulse"></div>
+<div class="p1" id="p1"></div>
+<div class="hub">
+  <div class="brand" id="brand"></div>
+  <div class="lbl">MCP Events</div>
+  <div class="ev" id="e1"><span class="dot"></span>signal.message.received</div>
+  <div class="ev"><span class="dot"></span>signal.reaction.received</div>
+  <div class="ev"><span class="dot"></span>signal.draft.updated</div>
+  <div class="ev"><span class="dot"></span>signal.approvals.message</div>
+</div>
+<div class="agent">
+  <div class="hd">Your AI agent<span class="st" id="st"></span></div>
+  <div class="body">
+    <div class="wake" id="wake"><span class="pill accent">woken by</span><code>signal.message.received</code></div>
+    <div id="think" class="dots"><i></i><i></i><i></i></div>
+    <div class="tool" id="tool"><b>get_messages</b>({ chat: "Operations" })</div>
+    <div class="a" id="a"><b>Operations:</b> Jordan reports the checkout API is down in eu-west and wants a status update. Want me to draft a reply?</div>
+  </div>
+</div>
+<script src="shared.js"></script>
+<script>
+  document.getElementById("brand").innerHTML = markSvg(26, "#3A55D6") + "<span>Signal Agent Hub</span>";
+  document.getElementById("p1").innerHTML = phone({
+    w: 254, h: 432, title: "Operations", sub: "12 members", av: avatar("Operations", AVATAR_COLORS[1], true, 30),
+    thread: `<div class="msg in"><span class="who" style="color:#4FD1A5">Avery Patel</span>Rollout review is moved to Thursday.</div>
+             <div class="msg in" id="m"><span class="who" style="color:#7D94FF">Jordan Lee</span>Heads up: checkout API is down in eu-west. Can someone post a status?</div>`,
+  });
+  window.DURATION = 7.6;
+  window.POSTER_T = 6.5;
+  const $ = (id) => document.getElementById(id);
+  const clamp = (x) => Math.max(0, Math.min(1, x));
+  const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+  const p = (t, a, b) => ease(clamp((t - a) / (b - a)));
+  const show = (el, k, dy = 10) => { el.style.opacity = k; el.style.transform = `translateY(${(1 - k) * dy}px)`; };
+  window.setT = (t) => {
+    const out = 1 - p(t, 7.1, 7.55);
+    const step = t < 1.55 || t > 7.3 ? 1 : t < 2.8 ? 2 : 3;
+    ["s1", "s2", "s3"].forEach((id, i) => $(id).classList.toggle("on", i + 1 === step));
+    show($("m"), p(t, 0.5, 0.9) * out, 14);
+    const pulse = $("pulse");
+    if (t > 1.0 && t < 1.6) { pulse.style.left = 290 + 44 * p(t, 1.0, 1.6) + "px"; pulse.style.top = "291px"; pulse.style.opacity = 1; }
+    else if (t > 2.3 && t < 2.85) { pulse.style.left = 596 + 34 * p(t, 2.3, 2.85) + "px"; pulse.style.top = "291px"; pulse.style.opacity = 1; }
+    else pulse.style.opacity = 0;
+    $("e1").classList.toggle("fire", t > 1.6 && out > 0.5);
+    const awake = t > 2.85 && out > 0.5;
+    $("st").innerHTML = awake ? `<span class="pill ok">awake</span>` : `<span class="pill mute">idle</span>`;
+    show($("wake"), p(t, 2.85, 3.15) * out);
+    $("think").style.display = t > 3.2 && t < 3.7 ? "inline-flex" : "none";
+    [...$("think").children].forEach((d, i) => (d.style.opacity = 0.35 + 0.65 * Math.max(0, Math.sin((t * 6 - i) * 1.2))));
+    show($("tool"), p(t, 3.7, 4.0) * out);
+    show($("a"), p(t, 4.3, 4.7) * out);
+  };
+  setT(0);
+</script>
+</body></html>

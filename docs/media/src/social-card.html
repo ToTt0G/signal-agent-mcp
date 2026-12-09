@@ -1,0 +1,42 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Social card</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  html, body { width: 1280px; height: 640px; overflow: hidden; background: #10152A; }
+  .copy { position: absolute; left: 96px; top: 0; bottom: 0; width: 700px; display: flex; flex-direction: column; justify-content: center; }
+  .brand { font-size: 26px; gap: 14px; }
+  h1 { margin: 34px 0 0; font-size: 66px; }
+  h1 span { display: block; }
+  h1 .b { color: var(--accent); }
+  ul { list-style: none; margin: 38px 0 0; padding: 0; display: grid; gap: 14px; }
+  li { display: flex; align-items: center; gap: 14px; font-size: 24px; font-weight: 550; color: var(--ink-2); }
+  li svg { flex: none; color: var(--ok); }
+  .ph { position: absolute; left: 860px; top: 50px; }
+  .ph .thread { justify-content: flex-start; padding-top: 18px; gap: 30px; }
+  .ph .msg { font-size: 16px; max-width: 95%; }
+  .ph .react-badge { height: 28px; font-size: 15px; bottom: -16px; }
+</style></head>
+<body class="dark">
+  <div class="copy">
+    <div class="brand" id="brand"></div>
+    <h1 class="display"><span>Give your AI agent Signal.</span><span class="b">Keep the send button.</span></h1>
+    <ul id="pts"></ul>
+  </div>
+  <div class="ph" id="ph"></div>
+<script src="shared.js"></script>
+<script>
+  document.getElementById("brand").innerHTML = markSvg(46, "#3A55D6") + "<span>Signal Agent Hub</span>";
+  const check = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`;
+  document.getElementById("pts").innerHTML = [
+    "Every chat starts ignored",
+    "Approve drafts with 👍 from your phone",
+    "Remote OAuth 2.1 + real-time MCP Events",
+  ].map((t) => `<li>${check}${t}</li>`).join("");
+  document.getElementById("ph").innerHTML = phone({
+    w: 316, h: 540, title: "Agent Approvals", sub: "Private group · you",
+    av: avatar("Agent Approvals", "#A35B06", true, 34),
+    thread: `<div class="msg out">${previewHtml(DEMO)}<span class="react-badge">👍</span></div>
+             <div class="msg out">Sent draft ${DEMO.draftId} to ${DEMO.chat}.</div>`,
+  });
+</script>
+</body></html>

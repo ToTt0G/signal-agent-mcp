@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=1200" />
+<title>Agent chat (README GIF source)</title>
+<!--
+  Source for docs/media/agent-chat.gif. A fictional third-party agent app with one
+  always-on thread, talking to Signal Agent Hub over MCP. All names are fictional.
+
+  The scene is driven by window.renderAt(t) (seconds). Opened directly in a browser
+  it plays on a loop; docs/media/src/render-agent-chat.mjs steps t per frame.
+  Brand tokens are copied from src/admin/styles.ts (dark theme).
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    /* app chrome (neutral near-black: this is "some agent app", not the Hub) */
+    --app-bg: #0B0C10;
+    --side-bg: #101116;
+    --row-active: #1C1E26;
+    --ink: #ECEDF1;
+    --ink-2: #A3A6B2;
+    --ink-3: #6E7180;
+    --line: #20222B;
+    --agent-bubble: #1D1F27;
+    --user-bubble: #F3B562;
+    --user-ink: #1D1406;
+    /* Signal Agent Hub brand (src/admin/styles.ts, dark) */
+    --hub-accent: #7D94FF;
+    --hub-strong: #3355E8;
+    --hub-bubble: #3A55D6;
+    --hub-panel: #151A2C;
+    --hub-line: #2A3250;
+    --ok: #4FD1A5;
+    --font: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, monospace;
+    --emoji: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1200px; height: 750px; overflow: hidden; background: var(--app-bg); }
+  body { font-family: var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
+  .emoji { font-family: var(--emoji); font-style: normal; }
+
+  .app { position: absolute; inset: 0; display: flex; }
+
+  /* ---------- sidebar ---------- */
+  .side { width: 220px; flex: none; background: var(--side-bg); border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; }
+  .side .brandrow { display: flex; gap: 8px; padding: 2px 10px 18px; }
+  .side .brandrow i { width: 11px; height: 11px; border-radius: 50%; background: #2A2C35; display: block; }
+  .nav { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; font-size: 14px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+  .nav svg { flex: none; color: var(--ink-3); }
+  .nav.active { background: var(--row-active); color: var(--ink); }
+  .nav.dim { color: var(--ink-3); }
+  .side h6 { font-size: 11.5px; font-weight: 600; color: var(--ink-3); letter-spacing: .04em; text-transform: uppercase; padding: 16px 10px 6px; }
+  .live { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-left: auto; box-shadow: 0 0 0 3px rgba(79,209,165,.15); }
+  .side .spacer { flex: 1; }
+  .conn { border: 1px solid var(--line); border-radius: 11px; padding: 10px; display: flex; gap: 10px; align-items: center; font-size: 12.5px; }
+  .conn b { display: block; font-weight: 600; color: var(--ink); font-size: 13px; }
+  .conn span { color: var(--ink-3); }
+  .conn .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); display: inline-block; margin-right: 5px; vertical-align: 1px; }
+
+  /* ---------- main ---------- */
+  .main { position: relative; flex: 1; overflow: hidden; }
+  .shift { position: absolute; inset: 0; }
+  .header { position: absolute; top: 0; left: 0; right: 0; height: 66px; display: flex; justify-content: center; align-items: center; z-index: 3;
+            background: linear-gradient(var(--app-bg) 70%, rgba(11,12,16,0)); }
+  .who { display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 6px; border-radius: 999px; background: #15161C; border: 1px solid var(--line); }
+  .who .name { font-weight: 600; font-size: 14.5px; }
+  .who .sub { font-size: 12px; color: var(--ink-3); margin-left: 2px; }
+  .who .sub i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); margin-right: 5px; vertical-align: 1px; }
+
+  .viewport { position: absolute; top: 66px; bottom: 104px; left: 0; right: 0; overflow: hidden; -webkit-mask-image: linear-gradient(transparent 0, #000 30px); mask-image: linear-gradient(transparent 0, #000 30px); }
+  .thread { position: absolute; top: 0; left: 50%; width: 560px; margin-left: -280px; padding: 14px 0 22px; will-change: transform; }
+
+  .item { opacity: 0; }
+  .divider { text-align: center; font-size: 12px; color: var(--ink-3); font-weight: 500; margin: 14px 0 12px; letter-spacing: .01em; }
+  .row { display: flex; margin: 6px 0; position: relative; }
+  .row.me { justify-content: flex-end; }
+  .bubble { max-width: 470px; padding: 11px 15px; border-radius: 20px; font-size: 16.5px; line-height: 1.42; }
+  .agent .bubble { background: var(--agent-bubble); color: var(--ink); border-bottom-left-radius: 7px; }
+  .me .bubble { background: var(--user-bubble); color: var(--user-ink); border-bottom-right-radius: 7px; font-weight: 500; }
+  .bubble b { font-weight: 600; }
+  .bubble .ok { color: var(--ok); vertical-align: -2px; }
+
+  .chiprow { display: flex; margin: 4px 0 4px 2px; }
+  .chip { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 8px; border-radius: 999px; background: var(--hub-panel); border: 1px solid var(--hub-line); font-size: 12.5px; color: #B9C2E6; }
+  .chip .mono { font-family: var(--mono); font-size: 12px; color: #DCE2FF; }
+  .chip .sep { color: #5C6688; }
+  .chip .state { width: 14px; height: 14px; position: relative; }
+  .chip .state svg { position: absolute; inset: 0; }
+  .chip.event { background: transparent; border-style: dashed; border-color: #34406A; }
+  .chip.event .lbl { color: var(--hub-accent); font-weight: 600; }
+
+  .typing { position: absolute; left: 0; top: 0; background: var(--agent-bubble); border-radius: 20px; border-bottom-left-radius: 7px; height: 42px; width: 66px; display: flex; gap: 6px; align-items: center; justify-content: center; opacity: 0; }
+  .typing i { width: 7px; height: 7px; border-radius: 50%; background: #8E92A0; display: block; }
+
+  /* composer */
+  .composer { position: absolute; left: 50%; width: 580px; margin-left: -290px; bottom: 30px; height: 56px; border-radius: 18px; background: #16171D; border: 1px solid #262833;
+              display: flex; align-items: center; padding: 0 10px 0 20px; font-size: 16px; z-index: 3; }
+  .composer .ph { color: var(--ink-3); }
+  .composer .txt { color: var(--ink); white-space: nowrap; }
+  .composer .caret { display: inline-block; width: 2px; height: 20px; background: var(--user-bubble); vertical-align: -4px; margin-left: 1px; }
+  .composer .send { margin-left: auto; width: 36px; height: 36px; border-radius: 50%; background: #2A2C36; display: grid; place-items: center; color: #6E7180; flex: none; }
+  .composer .send.on { background: var(--user-bubble); color: var(--user-ink); }
+  .fadebot { position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: linear-gradient(rgba(11,12,16,0), var(--app-bg) 30%); z-index: 2; }
+
+  /* ---------- phone inset ---------- */
+  .phonewrap { position: absolute; right: 30px; top: 112px; width: 262px; z-index: 5; opacity: 0; }
+  .caption { font-size: 11.5px; color: var(--ink-3); text-align: center; margin-bottom: 8px; letter-spacing: .05em; text-transform: uppercase; font-weight: 600; }
+  .phone { width: 262px; height: 452px; border-radius: 38px; background: #050507; border: 1px solid #2B2D36; padding: 9px; box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+  .screen { width: 100%; height: 100%; border-radius: 30px; background: #121318; overflow: hidden; position: relative; }
+  .status { height: 30px; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; font-size: 12px; font-weight: 600; }
+  .island { width: 74px; height: 20px; background: #000; border-radius: 12px; }
+  .ph-head { display: flex; align-items: center; gap: 9px; padding: 8px 14px 10px; border-bottom: 1px solid #1F2128; }
+  .ph-head .back { color: var(--ink-2); font-size: 18px; margin-right: -2px; }
+  .gav { width: 30px; height: 30px; border-radius: 50%; background: #2B3A7A; color: #DCE2FF; display: grid; place-items: center; font-size: 11px; font-weight: 700; }
+  .ph-head b { font-size: 13.5px; display: block; }
+  .ph-head span { font-size: 11px; color: var(--ink-3); }
+  .ph-body { position: absolute; top: 81px; bottom: 54px; left: 0; right: 0; padding: 12px 10px; display: flex; flex-direction: column; justify-content: flex-end; }
+  .ph-time { text-align: center; font-size: 10.5px; color: var(--ink-3); margin: 6px 0 8px; }
+  .card { margin-bottom: 12px; align-self: flex-end; max-width: 222px; background: var(--hub-bubble); color: #fff; border-radius: 16px; border-bottom-right-radius: 5px; padding: 9px 11px 10px; font-size: 12.5px; line-height: 1.4; position: relative; opacity: 0; }
+  .card .q { margin: 3px 0 4px; }
+  .card .l3 { font-size: 11.5px; color: rgba(255,255,255,.8); }
+  .react { position: absolute; right: 12px; bottom: -15px; background: #22242C; border: 2px solid #121318; border-radius: 999px; padding: 1px 7px; font-size: 16px; line-height: 22px; opacity: 0; }
+  .picker { position: absolute; right: 4px; top: -44px; background: #24262E; border-radius: 999px; padding: 5px 8px; display: flex; gap: 4px; font-size: 18px; box-shadow: 0 8px 24px rgba(0,0,0,.5); opacity: 0; }
+  .picker span { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; }
+  .picker span.hl { background: #3A3D48; }
+  .tap { position: absolute; width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255,255,255,.7); opacity: 0; pointer-events: none; }
+  .ph-old { align-self: flex-end; max-width: 200px; background: #26304F; color: #C5CCE8; border-radius: 16px; border-bottom-right-radius: 5px; padding: 8px 11px; font-size: 12px; line-height: 1.35; margin-bottom: 4px; }
+  .ph-comp { position: absolute; bottom: 10px; left: 10px; right: 10px; height: 36px; border-radius: 18px; background: #1D1F26; font-size: 12px; color: var(--ink-3); display: flex; align-items: center; padding: 0 14px; }
+
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brandrow"><i></i><i></i><i></i></div>
+    <div class="nav"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 3v10M3 8h10" stroke-linecap="round"/></svg>New chat</div>
+    <div class="nav"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14" stroke-linecap="round"/></svg>Search</div>
+    <h6>Pinned</h6>
+    <div class="nav active">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="1" y="1" width="14" height="14" rx="5" fill="#F3B562"/><circle cx="6" cy="7.5" r="1.1" fill="#1D1406"/><circle cx="10" cy="7.5" r="1.1" fill="#1D1406"/></svg>
+      Your agent<span class="live"></span></div>
+    <h6>Recent</h6>
+    <div class="nav dim">Trip packing list</div>
+    <div class="nav dim">Quarterly budget notes</div>
+    <div class="nav dim">Sourdough timing</div>
+    <div class="nav dim">Bike chain keeps slipping</div>
+    <div class="spacer"></div>
+    <div class="conn">
+      <svg width="28" height="28" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="9" fill="#3355E8"/><rect x="8.6" y="17.5" width="3.8" height="6" rx="1.9" fill="#fff"/><rect x="14.1" y="13" width="3.8" height="10.5" rx="1.9" fill="#fff"/><rect x="19.6" y="8.5" width="3.8" height="15" rx="1.9" fill="#fff"/></svg>
+      <div><b>Signal Agent Hub</b><span><i class="dot"></i>MCP connected</span></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="shift" id="shift">
+      <div class="header">
+        <div class="who">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none"><rect width="28" height="28" rx="14" fill="#F3B562"/><circle cx="10.5" cy="13" r="1.8" fill="#1D1406"/><circle cx="17.5" cy="13" r="1.8" fill="#1D1406"/><path d="M10.5 17.6c1.9 1.5 5.1 1.5 7 0" stroke="#1D1406" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span class="name">Your agent</span><span class="sub"><i></i>Always on</span>
+        </div>
+      </div>
+
+      <div class="viewport">
+        <div class="thread" id="thread">
+          <div class="item divider" data-at="0.25">Yesterday 9:54 PM</div>
+          <div class="item chiprow" data-at="0.55"><span class="chip event">
+            <svg width="14" height="14" viewBox="0 0 16 16"><path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z" fill="#7D94FF"/></svg>
+            <span class="lbl">MCP Event</span><span class="sep">·</span><span class="mono">signal.message.received</span></span></div>
+          <div class="item row agent" data-at="1.65" data-dots="1.05"><div class="bubble"><b>Morgan</b> wrote in Studio planning that the timeline moves to Wednesday. Nothing to answer.</div></div>
+
+          <div class="item divider" data-at="2.75">Today 7:14 AM</div>
+          <div class="item row me" data-at="4.3"><div class="bubble">Anything on Signal I actually need to reply to?</div></div>
+          <div class="item chiprow" data-at="4.6" data-done="5.2"><span class="chip"><span class="state"></span><span>signal</span><span class="sep">·</span><span class="mono">chat_activity</span></span></div>
+          <div class="item chiprow" data-at="5.35" data-done="5.9"><span class="chip"><span class="state"></span><span>signal</span><span class="sep">·</span><span class="mono">get_messages</span></span></div>
+          <div class="item row agent" data-at="6.65" data-dots="6.05"><div class="bubble">One thing. <b>Riley</b> asked in Operations whether Thursday still works. Everything else was FYI.</div></div>
+
+          <div class="item row me" data-at="9.0"><div class="bubble">Tell Riley Thursday at 2:30 works.</div></div>
+          <div class="item chiprow" data-at="9.3" data-done="9.9"><span class="chip"><span class="state"></span><span>signal</span><span class="sep">·</span><span class="mono">create_draft</span></span></div>
+          <div class="item row agent" data-at="10.55" data-dots="10.05"><div class="bubble">Draft staged for Operations. Approve it in Signal with <span class="emoji">👍</span></div></div>
+          <div class="item chiprow" data-at="13.45"><span class="chip event">
+            <svg width="14" height="14" viewBox="0 0 16 16"><path d="M9 1.5L3.5 9H8l-1 5.5L12.5 7H8z" fill="#7D94FF"/></svg>
+            <span class="lbl">MCP Event</span><span class="sep">·</span><span class="mono">signal.draft.updated</span></span></div>
+          <div class="item row agent" data-at="14.35" data-dots="13.85"><div class="bubble">Sent to Operations <svg class="ok" width="17" height="17" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.2 3L13 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div>
+        </div>
+        <div class="typing" id="typing"><i></i><i></i><i></i></div>
+      </div>
+
+      <div class="fadebot"></div>
+      <div class="composer">
+        <span id="ctext"></span>
+        <span class="send" id="send"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5"/></svg></span>
+      </div>
+    </div>
+
+    <div class="phonewrap" id="phone">
+      <div class="caption">Your phone · Signal</div>
+      <div class="phone"><div class="screen">
+        <div class="status"><span>7:15</span><span class="island"></span><span>5G</span></div>
+        <div class="ph-head"><span class="back">‹</span><span class="gav">AA</span><div><b>Agent Approvals</b><span>Private group · 1 member</span></div></div>
+        <div class="ph-body">
+          <div class="ph-time">Yesterday</div>
+          <div class="ph-old">Sent to Weekend plans ✓</div>
+          <div class="ph-time">Today 7:15 AM</div>
+          <div class="card" id="card">
+            <div class="picker" id="picker"><span class="emoji">❤️</span><span class="emoji hl" id="pthumb">👍</span><span class="emoji">👎</span><span class="emoji">😂</span><span class="emoji">😮</span></div>
+            <div class="l1">Draft drf_3f9a21c4 -&gt; Operations</div>
+            <div class="q">"Hi Riley, Thursday at 2:30 works for me."</div>
+            <div class="l3">React <span class="emoji">👍</span> to send · <span class="emoji">❌</span> to discard</div>
+            <div class="react" id="react"><span class="emoji">👍</span></div>
+            <div class="tap" id="tap"></div>
+          </div>
+        </div>
+        <div class="ph-comp">Message</div>
+      </div></div>
+    </div>
+  </main>
+</div>
+
+<script>
+(() => {
+  const DURATION = 17.2;
+  const HOLD_END = 16.6;              // final frame held from ~14.6s to here
+  const PHONE_IN = 11.0, CARD_IN = 11.7, PICK_IN = 12.45, TAP = 12.75, REACT = 12.95;
+  const TYPED = [
+    { from: 2.95, to: 4.15, send: 4.3, text: "Anything on Signal I actually need to reply to?" },
+    { from: 7.9, to: 8.85, send: 9.0, text: "Tell Riley Thursday at 2:30 works." },
+  ];
+  const SHIFT_X = -150;
+
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const ease = (p) => 1 - Math.pow(1 - clamp(p), 3);
+  const easeInOut = (p) => { p = clamp(p); return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
+  const back = (p) => { p = clamp(p); const c = 1.9; return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2); };
+  const prog = (t, a, d) => clamp((t - a) / d);
+
+  const $ = (id) => document.getElementById(id);
+  const thread = $("thread"), typing = $("typing"), viewport = document.querySelector(".viewport");
+  const items = [...document.querySelectorAll(".item")].map((el) => ({
+    el, at: +el.dataset.at, dots: el.dataset.dots ? +el.dataset.dots : null,
+    done: el.dataset.done ? +el.dataset.done : null, state: el.querySelector(".state"),
+  }));
+
+  const SPIN = '<svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" stroke="#34406A" stroke-width="2" fill="none"/><path d="M7 1.5a5.5 5.5 0 0 1 5.5 5.5" stroke="#7D94FF" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
+  const CHECK = '<svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="7" fill="#4FD1A5"/><path d="M4 7.2l2 1.9 4-4.2" stroke="#0B0C10" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  // scroll keyframes: whenever an item (or its typing indicator) appears, make sure its bottom is visible
+  let keys = null;
+  function layout() {
+    const vh = viewport.clientHeight;
+    const raw = items.map((it) => ({
+      time: it.dots ?? it.at,
+      need: Math.max(0, it.el.offsetTop + it.el.offsetHeight + 18 - vh),
+    })).sort((a, b) => a.time - b.time);
+    let m = 0;
+    raw.forEach((k) => { m = Math.max(m, k.need); k.need = m; });
+    const D = 0.5;
+    raw.forEach((k, i) => {
+      k.start = i === 0 ? 0 : raw[i - 1].start + (raw[i - 1].need - raw[i - 1].start) * easeInOut((k.time - raw[i - 1].time) / D);
+    });
+    keys = { list: raw, D };
+  }
+  function scrollAt(t) {
+    let k = null;
+    for (const c of keys.list) if (t >= c.time) k = c;
+    if (!k) return 0;
+    return k.start + (k.need - k.start) * easeInOut((t - k.time) / keys.D);
+  }
+
+  function renderAt(t) {
+    if (!keys) layout();
+    // loop-out: everything eases back to the empty starting state
+    const out = prog(t, HOLD_END, DURATION - HOLD_END);
+    const outE = easeInOut(out);
+
+    for (const it of items) {
+      const p = ease(prog(t, it.at, 0.32));
+      it.el.style.opacity = (p * (1 - outE)).toFixed(3);
+      it.el.style.transform = `translateY(${((1 - p) * 10).toFixed(2)}px)`;
+      if (it.state) {
+        if (it.done != null && t < it.done) {
+          it.state.innerHTML = SPIN;
+          it.state.firstChild.style.transform = `rotate(${((t - it.at) * 420) % 360}deg)`;
+        } else {
+          it.state.innerHTML = CHECK;
+          const q = back(prog(t, it.done, 0.25));
+          it.state.firstChild.style.transform = `scale(${q.toFixed(3)})`;
+        }
+      }
+    }
+
+    // typing indicator, placed in the slot of the bubble it precedes
+    const cur = items.find((it) => it.dots != null && t >= it.dots && t < it.at);
+    if (cur) {
+      typing.style.opacity = ease(prog(t, cur.dots, 0.2)).toFixed(3);
+      const top = cur.el.offsetTop - scrollAt(t);
+      typing.style.transform = `translate(${thread.offsetLeft}px, ${top}px)`;
+      [...typing.children].forEach((d, i) => {
+        const y = Math.max(0, Math.sin((t - cur.dots) * Math.PI * 2 * 1.7 - i * 0.7));
+        d.style.transform = `translateY(${(-4 * y).toFixed(2)}px)`;
+        d.style.opacity = (0.55 + 0.45 * y).toFixed(2);
+      });
+    } else typing.style.opacity = 0;
+
+    thread.style.transform = `translateY(${(-scrollAt(t) * (1 - outE)).toFixed(2)}px)`;
+
+    // composer
+    const ty = TYPED.find((x) => t >= x.from - 0.25 && t < x.send);
+    const ctext = $("ctext"), send = $("send");
+    if (ty) {
+      const n = Math.round(ty.text.length * clamp((t - ty.from) / (ty.to - ty.from)));
+      const blink = t > ty.to && Math.floor((t - ty.to) * 3) % 2 === 1;
+      ctext.innerHTML = n === 0
+        ? `<span class="caret"></span><span class="ph"> Send a message</span>`
+        : `<span class="txt">${ty.text.slice(0, n)}</span><span class="caret" style="opacity:${blink ? 0 : 1}"></span>`;
+      send.classList.toggle("on", n > 0);
+    } else {
+      ctext.innerHTML = `<span class="ph">Send a message</span>`;
+      send.classList.remove("on");
+    }
+
+    // phone inset + column shift
+    const ph = ease(prog(t, PHONE_IN, 0.55)) * (1 - outE);
+    $("shift").style.transform = `translateX(${(SHIFT_X * easeInOut(prog(t, PHONE_IN - 0.1, 0.6)) * (1 - outE)).toFixed(2)}px)`;
+    const phone = $("phone");
+    phone.style.opacity = ph.toFixed(3);
+    phone.style.transform = `translateX(${((1 - ph) * 60).toFixed(2)}px)`;
+
+    const c = ease(prog(t, CARD_IN, 0.35));
+    $("card").style.opacity = c.toFixed(3);
+    $("card").style.transform = `translateY(${((1 - c) * 14).toFixed(2)}px)`;
+    const pk = t < REACT ? ease(prog(t, PICK_IN, 0.2)) : 1 - ease(prog(t, REACT, 0.15));
+    $("picker").style.opacity = pk.toFixed(3);
+    $("picker").style.transform = `scale(${(0.9 + 0.1 * pk).toFixed(3)})`;
+    $("pthumb").style.transform = `scale(${(1 + 0.25 * Math.sin(Math.PI * prog(t, TAP, 0.25))).toFixed(3)})`;
+    // tap ripple centred on the 👍 in the picker
+    const tp = prog(t, TAP, 0.4);
+    const tap = $("tap");
+    tap.style.opacity = tp > 0 && tp < 1 ? (1 - tp).toFixed(3) : 0;
+    const pick = $("picker"), th = $("pthumb");
+    tap.style.left = `${pick.offsetLeft + th.offsetLeft + 14 - 17}px`;
+    tap.style.top = `${pick.offsetTop + th.offsetTop + 14 - 17}px`;
+    tap.style.transform = `scale(${(0.6 + tp * 0.9).toFixed(3)})`;
+    const r = prog(t, REACT, 0.35);
+    $("react").style.opacity = r > 0 ? 1 : 0;
+    $("react").style.transform = `scale(${back(r).toFixed(3)})`;
+  }
+
+  window.renderAt = renderAt;
+  window.DURATION = DURATION;
+  window.relayout = () => { keys = null; };
+
+  if (!/[?&]static/.test(location.search)) {
+    document.fonts.ready.then(() => {
+      layout();
+      const t0 = performance.now();
+      const tick = (now) => { renderAt(((now - t0) / 1000) % DURATION); requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+  }
+})();
+</script>
+</body>
+</html>
