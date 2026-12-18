@@ -23,6 +23,8 @@ Connect a linked Signal account (`signal-cli`) to **ChatGPT / ChatGPT Dots**, **
 [![Glama](https://glama.ai/mcp/servers/ToTt0G/signal-agent-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ToTt0G/signal-agent-mcp)
 [![GitHub Stars](https://img.shields.io/github/stars/ToTt0G/signal-agent-mcp?style=flat)](https://github.com/ToTt0G/signal-agent-mcp/stargazers)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-tott0g-signal-agent-mcp-788a7568/badge.svg)](https://www.tensorblock.co/mcp/servers/github-tott0g-signal-agent-mcp-788a7568)
+
 [Quick Start](#quick-start-docker-compose--2-minutes) · [How Approvals Work](#you-approve-every-message-from-your-phone) · [Privacy](#nothing-is-exposed-until-you-say-so) · [Connect AI Clients](#connect-ai-clients) · [All 71 Tools](./TOOLS.md) · [FAQ](#faq)
 
 </div>
