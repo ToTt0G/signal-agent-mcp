@@ -21,7 +21,7 @@ Connect a linked Signal account (`signal-cli`) to **ChatGPT / ChatGPT Dots**, **
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Docker Multi-Arch](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)](https://github.com/ToTt0G/signal-agent-mcp/pkgs/container/signal-agent-mcp)
 [![Glama](https://glama.ai/mcp/servers/ToTt0G/signal-agent-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ToTt0G/signal-agent-mcp)
-[![M8ven Score](https://m8ven.ai/badge/mcp/tott0g-signal-agent-mcp-v76ja4?v=d0a6019b50976c15d8d5a726793f2997)](https://m8ven.ai/mcp/tott0g-signal-agent-mcp-v76ja4?s=readme)
+[![M8ven Score](https://m8ven.ai/badge/mcp/tott0g-signal-agent-mcp-v76ja4?v=d0a6019b50976c15d8d5a726793f2997&variant=verified)](https://m8ven.ai/mcp/tott0g-signal-agent-mcp-v76ja4?s=readme)
 [![GitHub Stars](https://img.shields.io/github/stars/ToTt0G/signal-agent-mcp?style=flat)](https://github.com/ToTt0G/signal-agent-mcp/stargazers)
 
 [Quick Start](#quick-start-docker-compose--2-minutes) · [How Approvals Work](#you-approve-every-message-from-your-phone) · [Privacy](#nothing-is-exposed-until-you-say-so) · [Connect AI Clients](#connect-ai-clients) · [All 71 Tools](./TOOLS.md) · [FAQ](#faq)

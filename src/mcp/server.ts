@@ -487,7 +487,7 @@ export class McpServer {
         description:
           "Check signal-cli health, linked Signal account, approvals chat setting, directory counts, and queue counts. Pure read-only status snapshot returning connectivity and hub counters with no side effects. Call first to discover approvalsChatId and verify linking before messaging.",
         inputSchema: { type: "object", properties: {} },
-        annotations: { title: "Check Signal Hub Status", readOnlyHint: true, idempotentHint: true },
+        annotations: { title: "Check Signal Hub Status", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "core",
         handler: async (raw) => {
@@ -549,7 +549,7 @@ export class McpServer {
             },
           },
         },
-        annotations: { title: "List Signal Chats", readOnlyHint: true, idempotentHint: true },
+        annotations: { title: "List Signal Chats", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "core",
         handler: async (raw) => {
@@ -583,7 +583,7 @@ export class McpServer {
             },
           },
         },
-        annotations: { title: "Sync Signal Contacts & Groups", readOnlyHint: false, idempotentHint: true },
+        annotations: { title: "Sync Signal Contacts & Groups", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
         scope: "signal:read",
         profile: "core",
         handler: async (raw) => {
@@ -619,7 +619,7 @@ export class McpServer {
           },
           required: ["chat"],
         },
-        annotations: { title: "Get Signal Chat Context", readOnlyHint: true },
+        annotations: { title: "Get Signal Chat Context", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "core",
         handler: async (raw) => {
@@ -650,7 +650,7 @@ export class McpServer {
             limit: { type: "integer", minimum: 1, maximum: 500, default: 100 },
           },
         },
-        annotations: { title: "List Signal Contacts", readOnlyHint: true },
+        annotations: { title: "List Signal Contacts", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "core",
         handler: async (raw) => {
@@ -681,7 +681,7 @@ export class McpServer {
           },
           required: ["contact"],
         },
-        annotations: { title: "Get Signal Contact Dossier", readOnlyHint: true },
+        annotations: { title: "Get Signal Contact Dossier", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "core",
         handler: async (raw) => {
@@ -709,7 +709,7 @@ export class McpServer {
           },
           required: ["query"],
         },
-        annotations: { title: "Search Signal Directory", readOnlyHint: true },
+        annotations: { title: "Search Signal Directory", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "core",
         handler: async (raw) => {
@@ -733,7 +733,7 @@ export class McpServer {
             contact: { type: "string", description: "Contact ID, name, phone, UUID, or username." },
           },
         },
-        annotations: { title: "Get Signal Avatar Image", readOnlyHint: true },
+        annotations: { title: "Get Signal Avatar Image", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "full",
         handler: async (raw) => {
@@ -843,7 +843,7 @@ export class McpServer {
           },
           required: ["target"],
         },
-        annotations: { title: "Save Contact/Chat Context Note", readOnlyHint: false, idempotentHint: true },
+        annotations: { title: "Save Contact/Chat Context Note", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:draft",
         profile: "core",
         handler: async (raw, auth) => {
@@ -875,7 +875,7 @@ export class McpServer {
             usernames: { type: "array", items: { type: "string" } },
           },
         },
-        annotations: { title: "Lookup Signal User Registration", readOnlyHint: true },
+        annotations: { title: "Lookup Signal User Registration", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
         scope: "signal:read",
         profile: "full",
         handler: async (raw) => {
@@ -941,7 +941,7 @@ export class McpServer {
             limit: { type: "integer", minimum: 1, maximum: 200, default: 30 },
           },
         },
-        annotations: { title: "Read Signal Messages", readOnlyHint: true },
+        annotations: { title: "Read Signal Messages", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "core",
         handler: async (raw) => {
@@ -1148,7 +1148,7 @@ export class McpServer {
           },
           required: ["query"],
         },
-        annotations: { title: "Search Signal Messages (FTS5)", readOnlyHint: true },
+        annotations: { title: "Search Signal Messages (FTS5)", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "core",
         handler: async (raw) => {
@@ -1222,7 +1222,7 @@ export class McpServer {
           },
           required: ["chat"],
         },
-        annotations: { title: "Reconstruct Signal Quote Thread", readOnlyHint: true },
+        annotations: { title: "Reconstruct Signal Quote Thread", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "core",
         handler: async (raw) => {
@@ -1279,7 +1279,7 @@ export class McpServer {
           },
           required: ["chat"],
         },
-        annotations: { title: "Get Signal Chat Activity Timeline", readOnlyHint: true },
+        annotations: { title: "Get Signal Chat Activity Timeline", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "full",
         handler: async (raw) => {
@@ -1328,7 +1328,7 @@ export class McpServer {
             },
           },
         },
-        annotations: { title: "Post Agent Approvals Guide", readOnlyHint: false, openWorldHint: true },
+        annotations: { title: "Post Agent Approvals Guide", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: "signal:write",
         profile: "full",
         handler: async (raw) => {
@@ -1358,7 +1358,7 @@ export class McpServer {
             limit: { type: "integer", minimum: 1, maximum: 200, default: 50 },
           },
         },
-        annotations: { title: "List Signal Drafts", readOnlyHint: true },
+        annotations: { title: "List Signal Drafts", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "core",
         handler: async (raw) => {
@@ -1411,7 +1411,7 @@ export class McpServer {
           },
           required: ["chat"],
         },
-        annotations: { title: "Create Signal Message Draft", readOnlyHint: false, destructiveHint: false },
+        annotations: { title: "Create Signal Message Draft", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: "signal:draft",
         profile: "core",
         handler: async (raw, auth) => {
@@ -1470,7 +1470,7 @@ export class McpServer {
           },
           required: ["draft_id"],
         },
-        annotations: { title: "Update Signal Draft", readOnlyHint: false, idempotentHint: true },
+        annotations: { title: "Update Signal Draft", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:draft",
         profile: "core",
         handler: async (raw) => {
@@ -1508,7 +1508,7 @@ export class McpServer {
           },
           required: ["draft_id"],
         },
-        annotations: { title: "Discard Signal Draft", readOnlyHint: false, destructiveHint: true },
+        annotations: { title: "Discard Signal Draft", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: "signal:draft",
         profile: "core",
         handler: async (raw, auth) => {
@@ -1538,6 +1538,7 @@ export class McpServer {
           title: "Approve & Send Signal Draft",
           readOnlyHint: false,
           destructiveHint: true,
+          idempotentHint: false,
           openWorldHint: true,
         },
         scope: "signal:write",
@@ -1586,6 +1587,7 @@ export class McpServer {
           title: "Send Signal Message (Policy-Gated)",
           readOnlyHint: false,
           destructiveHint: true,
+          idempotentHint: false,
           openWorldHint: true,
         },
         scope: "signal:write",
@@ -1630,7 +1632,7 @@ export class McpServer {
             limit: { type: "integer", minimum: 1, maximum: 200, default: 50 },
           },
         },
-        annotations: { title: "List Stored Signal Attachments", readOnlyHint: true },
+        annotations: { title: "List Stored Signal Attachments", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "core",
         handler: async (raw) => {
@@ -1672,7 +1674,7 @@ export class McpServer {
           },
           required: ["attachment_id"],
         },
-        annotations: { title: "Inspect or Download Attachment", readOnlyHint: true },
+        annotations: { title: "Inspect or Download Attachment", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:read",
         profile: "core",
         handler: async (raw) => {
@@ -1743,7 +1745,7 @@ export class McpServer {
           },
           required: ["filename"],
         },
-        annotations: { title: "Upload & Stage Signal Attachment", readOnlyHint: false },
+        annotations: { title: "Upload & Stage Signal Attachment", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: "signal:draft",
         profile: "core",
         handler: async (raw, auth) => {
@@ -1834,7 +1836,7 @@ export class McpServer {
             },
           },
         },
-        annotations: { title: "Reply in Agent Approvals Group", readOnlyHint: false, openWorldHint: true },
+        annotations: { title: "Reply in Agent Approvals Group", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: "signal:write",
         profile: "core",
         handler: async (raw) => {
@@ -1872,7 +1874,7 @@ export class McpServer {
           },
           required: ["chat", "emoji", "target_author", "target_timestamp"],
         },
-        annotations: { title: "Send Signal Emoji Reaction", readOnlyHint: false, openWorldHint: true },
+        annotations: { title: "Send Signal Emoji Reaction", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
         scope: "signal:write",
         profile: "core",
         handler: async (raw) => {
@@ -1913,7 +1915,7 @@ export class McpServer {
           },
           required: ["chat", "policy"],
         },
-        annotations: { title: "Set Signal Chat Permission Policy", readOnlyHint: false, idempotentHint: true },
+        annotations: { title: "Set Signal Chat Permission Policy", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:admin",
         profile: "core",
         handler: async (raw) => {
@@ -1937,7 +1939,7 @@ export class McpServer {
         description:
           "List configured outbound webhook and agent wake-up targets (T3 webhooks, Claude routines, generic webhooks) with signing secrets redacted. Read-only admin query requiring signal:admin scope. Use target IDs or names with create_rule or delete_target.",
         inputSchema: { type: "object", properties: {} },
-        annotations: { title: "List Webhook Wake-Up Targets", readOnlyHint: true },
+        annotations: { title: "List Webhook Wake-Up Targets", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:admin",
         profile: "full",
         handler: async (raw) => {
@@ -1980,7 +1982,7 @@ export class McpServer {
           },
           required: ["name", "kind", "url"],
         },
-        annotations: { title: "Create or Update Webhook Target", readOnlyHint: false, idempotentHint: true },
+        annotations: { title: "Create or Update Webhook Target", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:admin",
         profile: "full",
         handler: async (raw) => {
@@ -2018,7 +2020,7 @@ export class McpServer {
           properties: { target_id: { type: "string" } },
           required: ["target_id"],
         },
-        annotations: { title: "Delete Webhook Target", readOnlyHint: false, destructiveHint: true },
+        annotations: { title: "Delete Webhook Target", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: "signal:admin",
         profile: "full",
         handler: async (raw) => {
@@ -2034,7 +2036,7 @@ export class McpServer {
           type: "object",
           properties: { enabled_only: { type: "boolean", default: false } },
         },
-        annotations: { title: "List Trigger Rules", readOnlyHint: true },
+        annotations: { title: "List Trigger Rules", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:admin",
         profile: "full",
         handler: async (raw) => {
@@ -2085,7 +2087,7 @@ export class McpServer {
           },
           required: ["name", "target"],
         },
-        annotations: { title: "Create Trigger Rule", readOnlyHint: false },
+        annotations: { title: "Create Trigger Rule", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: "signal:admin",
         profile: "full",
         handler: async (raw) => {
@@ -2164,7 +2166,7 @@ export class McpServer {
           },
           required: ["rule_id"],
         },
-        annotations: { title: "Update Trigger Rule", readOnlyHint: false, idempotentHint: true },
+        annotations: { title: "Update Trigger Rule", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:admin",
         profile: "full",
         handler: async (raw) => {
@@ -2218,7 +2220,7 @@ export class McpServer {
           properties: { rule_id: { type: "string" } },
           required: ["rule_id"],
         },
-        annotations: { title: "Delete Trigger Rule", readOnlyHint: false, destructiveHint: true },
+        annotations: { title: "Delete Trigger Rule", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: "signal:admin",
         profile: "full",
         handler: async (raw) => {
@@ -2234,7 +2236,7 @@ export class McpServer {
           type: "object",
           properties: { limit: { type: "integer", minimum: 1, maximum: 200, default: 25 } },
         },
-        annotations: { title: "List Recent Webhook & Event Deliveries", readOnlyHint: true },
+        annotations: { title: "List Recent Webhook & Event Deliveries", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: "signal:admin",
         profile: "full",
         handler: async (raw) => {

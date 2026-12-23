@@ -16,10 +16,10 @@ export interface McpToolDef {
   inputSchema: Record<string, unknown>;
   annotations: {
     title?: string;
-    readOnlyHint?: boolean;
-    destructiveHint?: boolean;
-    idempotentHint?: boolean;
-    openWorldHint?: boolean;
+    readOnlyHint: boolean;
+    destructiveHint: boolean;
+    idempotentHint: boolean;
+    openWorldHint: boolean;
   };
   scope: SignalScope;
   profile: "core" | "full";
@@ -119,6 +119,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Pin Signal Message",
         readOnlyHint: false,
+        destructiveHint: false,
         idempotentHint: true,
         openWorldHint: true,
       },
@@ -169,6 +170,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Unpin Signal Message",
         readOnlyHint: false,
+        destructiveHint: false,
         idempotentHint: true,
         openWorldHint: true,
       },
@@ -217,6 +219,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Send Typing Indicator",
         readOnlyHint: false,
+        destructiveHint: false,
         idempotentHint: true,
         openWorldHint: true,
       },
@@ -251,7 +254,9 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "List Signal Identities",
         readOnlyHint: true,
+        destructiveHint: false,
         idempotentHint: true,
+        openWorldHint: false,
       },
       scope: "signal:read",
       profile: "full",
@@ -313,6 +318,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
         title: "Edit Sent Signal Message",
         readOnlyHint: false,
         destructiveHint: false,
+        idempotentHint: true,
         openWorldHint: true,
       },
       scope: "signal:write",
@@ -402,6 +408,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
         title: "Remote-Delete Signal Message",
         readOnlyHint: false,
         destructiveHint: true,
+        idempotentHint: true,
         openWorldHint: true,
       },
       scope: "signal:write",
@@ -468,6 +475,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Send Signal Read Receipt",
         readOnlyHint: false,
+        destructiveHint: false,
         idempotentHint: true,
         openWorldHint: true,
       },
@@ -537,7 +545,9 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Get Signal Chat Activity & Unread Stats",
         readOnlyHint: true,
+        destructiveHint: false,
         idempotentHint: true,
+        openWorldHint: false,
       },
       scope: "signal:read",
       profile: "core",
@@ -582,7 +592,9 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Export Signal Messages (JSON/CSV)",
         readOnlyHint: true,
+        destructiveHint: false,
         idempotentHint: true,
+        openWorldHint: false,
       },
       scope: "signal:read",
       profile: "full",
@@ -697,6 +709,8 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
         title: "Prune Old Local Messages",
         readOnlyHint: false,
         destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
       },
       scope: "signal:admin",
       profile: "full",
@@ -756,6 +770,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
         title: "Create Signal Poll",
         readOnlyHint: false,
         destructiveHint: false,
+        idempotentHint: false,
         openWorldHint: true,
       },
       scope: "signal:write",
@@ -807,6 +822,8 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Vote on Signal Poll",
         readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
         openWorldHint: true,
       },
       scope: "signal:write",
@@ -862,6 +879,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
         title: "Terminate Signal Poll",
         readOnlyHint: false,
         destructiveHint: true,
+        idempotentHint: true,
         openWorldHint: true,
       },
       scope: "signal:write",
@@ -923,6 +941,8 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
         title: "Schedule Signal Message",
         readOnlyHint: false,
         destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
       },
       scope: "signal:draft",
       profile: "full",
@@ -982,7 +1002,9 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "List Scheduled Messages",
         readOnlyHint: true,
+        destructiveHint: false,
         idempotentHint: true,
+        openWorldHint: false,
       },
       scope: "signal:read",
       profile: "full",
@@ -1021,6 +1043,8 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
         title: "Cancel Scheduled Message",
         readOnlyHint: false,
         destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
       },
       scope: "signal:draft",
       profile: "full",
@@ -1063,6 +1087,8 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Create Signal Group",
         readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
         openWorldHint: true,
       },
       scope: "signal:admin",
@@ -1145,6 +1171,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Update Signal Group",
         readOnlyHint: false,
+        destructiveHint: false,
         idempotentHint: true,
         openWorldHint: true,
       },
@@ -1232,6 +1259,8 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Join Signal Group via Invite Link",
         readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
         openWorldHint: true,
       },
       scope: "signal:admin",
@@ -1267,6 +1296,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
         title: "Leave Signal Group",
         readOnlyHint: false,
         destructiveHint: true,
+        idempotentHint: true,
         openWorldHint: true,
       },
       scope: "signal:admin",
@@ -1310,6 +1340,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
         title: "Terminate Signal Group (Dangerous)",
         readOnlyHint: false,
         destructiveHint: true,
+        idempotentHint: true,
         openWorldHint: true,
       },
       scope: "signal:admin",
@@ -1349,6 +1380,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
         title: "Admin-Delete Group Message",
         readOnlyHint: false,
         destructiveHint: true,
+        idempotentHint: true,
         openWorldHint: true,
       },
       scope: "signal:admin",
@@ -1411,6 +1443,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Set Disappearing Message Timer",
         readOnlyHint: false,
+        destructiveHint: false,
         idempotentHint: true,
         openWorldHint: true,
       },
@@ -1456,6 +1489,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Update Native Signal Contact",
         readOnlyHint: false,
+        destructiveHint: false,
         idempotentHint: true,
         openWorldHint: true,
       },
@@ -1550,6 +1584,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Unblock Signal Contact or Group",
         readOnlyHint: false,
+        destructiveHint: false,
         idempotentHint: true,
         openWorldHint: true,
       },
@@ -1600,6 +1635,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
         title: "Remove or Hide Signal Contact",
         readOnlyHint: false,
         destructiveHint: true,
+        idempotentHint: true,
         openWorldHint: true,
       },
       scope: "signal:admin",
@@ -1641,6 +1677,8 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Respond to Signal Message Request",
         readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
         openWorldHint: true,
       },
       scope: "signal:write",
@@ -1693,6 +1731,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
         title: "Trust Signal Identity Key (Dangerous)",
         readOnlyHint: false,
         destructiveHint: true,
+        idempotentHint: true,
         openWorldHint: true,
       },
       scope: "signal:admin",
@@ -1729,7 +1768,9 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "List Linked Signal Devices",
         readOnlyHint: true,
+        destructiveHint: false,
         idempotentHint: true,
+        openWorldHint: true,
       },
       scope: "signal:read",
       profile: "full",
@@ -1754,6 +1795,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Rename Linked Signal Device",
         readOnlyHint: false,
+        destructiveHint: false,
         idempotentHint: true,
         openWorldHint: true,
       },
@@ -1792,6 +1834,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Update Own Signal Profile",
         readOnlyHint: false,
+        destructiveHint: false,
         idempotentHint: true,
         openWorldHint: true,
       },
@@ -1842,6 +1885,7 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Update Signal Account Configuration",
         readOnlyHint: false,
+        destructiveHint: false,
         idempotentHint: true,
         openWorldHint: true,
       },
@@ -1874,7 +1918,9 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "List Signal Sticker Packs",
         readOnlyHint: true,
+        destructiveHint: false,
         idempotentHint: true,
+        openWorldHint: false,
       },
       scope: "signal:read",
       profile: "full",
@@ -1902,6 +1948,8 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Send Signal Sticker",
         readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
         openWorldHint: true,
       },
       scope: "signal:write",
@@ -1945,7 +1993,9 @@ export function buildExtendedTools(ctx: ExtendedToolsContext): McpToolDef[] {
       annotations: {
         title: "Check or Start Signal Device Pairing",
         readOnlyHint: false,
+        destructiveHint: false,
         idempotentHint: false,
+        openWorldHint: true,
       },
       scope: "signal:admin",
       profile: "full",
